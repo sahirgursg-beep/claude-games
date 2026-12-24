@@ -5,10 +5,11 @@ import { HIGHWAY_Z, GATE, RAIL_Z1, RAIL_TRACKS, QUAY_Y } from './specs.js';
 import { L, Mesher, makeNoiseTextures, lightPoints, growDepth } from './land-util.js';
 import { createTerrain, createMask, heightAt, TUNNEL, CORR_Y } from './land-terrain.js';
 import { landMaterial } from './land-mat.js';
+import { yardMap } from './yardmap.js';
 import { createPort, buildRail, buildPortal } from './land-port.js';
 import { RoadBuilder } from './land-roads.js';
 import { createCity } from './land-city.js';
-import { createTrees } from './land-trees.js';
+import { createTrees, createYardTrees } from './land-trees.js';
 import { ferrisWheel, lighthouseBeam } from './land-marks.js';
 import { createBridge } from './land-bridge.js';
 
@@ -31,12 +32,12 @@ export function createLand(scene) {
   lampPosts(ctx); const city = createCity(ctx); tick();
   const fw = ferrisWheel(group, lights); fw.base((ctx.extra = new Mesher({ verts: 2000, grow: true }))); const em = new THREE.Mesh(ctx.extra.build(), landMaterial('city')); em.castShadow = em.receiveShadow = true; em.customDepthMaterial = growDepth(); em.name = 'dolap-ayak'; group.add(em);
   const bridge = createBridge(ctx); tick(); const trees = createTrees(ctx); tick();
-  const sm = new THREE.Mesh(st.build(), landMaterial('static')); sm.name = 'sabit'; sm.receiveShadow = true; group.add(sm, rb.mesh()); const lp = lightPoints(lights); lp.name = 'isiklar'; group.add(lp); tick();
+  const yt = createYardTrees(group); const sm = new THREE.Mesh(st.build(), landMaterial('static')); sm.name = 'sabit'; sm.receiveShadow = true; group.add(sm, rb.mesh()); const lp = lightPoints(lights); lp.name = 'isiklar'; group.add(lp); tick();
   scene.add(group); const beam = lighthouseBeam(group);
   let target = 1; const uC = L.uCity;
   const setCity = (l, animate = false) => { target = l; if (!animate || l < uC.value) uC.value = l; city.setLevel(l); trees.setLevel(l); }; setCity(1); tick();
   return {
-    group, heightAt, setParcel: port.setParcel, setCity, setBridge: bridge.setBridge,
+    group, heightAt, yard: yardMap, yardTrees: yt, setParcel: port.setParcel, setCity, setBridge: bridge.setBridge,
     // 0 telefon: ağaç/ev gölgesi yok, uzak ağaçların yarısı · 1 orta: evler ve ağaçlar gölgesiz · 2 tam
     setDetail(q) { group.traverse((o) => { if (/^(ev|palmiye|agac-yakin)/.test(o.name)) o.castShadow = q > 1; if (/^(apartman|yapilar)/.test(o.name)) o.castShadow = q > 0; }); trees.setDensity(q > 0 ? 1 : .5); }, roads, moorings: ctx.moorings, railY: QUAY_Y + .56, stats: { ms: T.slice(1).map((t, i) => Math.round(t - T[i])), trees: trees.total, houses: city.houses, mids: city.mids, towers: city.towers, lights: lights.length },
     update(dt, t, env) { if (env && env.wind !== undefined) L.uWind.value = env.wind; if (uC.value < target) uC.value = Math.min(target, uC.value + dt * .22 * Math.max(1, target - uC.value)); fw.wheel.visible = uC.value > 4.6; if (fw.wheel.visible) fw.wheel.rotation.z = t * .05; const n = U.uNight.value; beam.visible = n > .25; if (beam.visible) { beam.material.opacity = (n - .25) * .16; beam.rotation.y = t * .8; } },

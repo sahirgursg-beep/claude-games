@@ -24,7 +24,7 @@ export function townTime(x, z) {
 }
 
 // ---- Ev modelleri (yerel: +z ön cephe, taban y=0, altı 3.5 m taş temel) ----
-const WALL = '#FBF8F0', ROOF = '#C1714F', TRIM = '#F6F3EA';
+const WALL = '#FBF8F0', ROOF = '#E8703E', TRIM = '#F6F3EA';
 function houses() {
   const out = [], mk = (f) => { const m = new Mesher({ verts: 600 }); f(m); out.push(m.build()); };
   const base = (m, w, d, x = 0, z = 0) => { m.kind(9, 3).color('#CFC7B4').box(w + .3, 3.8, d + .3, x, -3.6, z, { faces: 4 }); };
@@ -35,7 +35,7 @@ function houses() {
   // 1: beşik çatı + tek katlı yan kanat
   mk((m) => { base(m, 10.4, 8.2); wall(m, 10.4, 6, 8.2); m.kind(4, 2).color(ROOF).gable(10.4, 8.2, 2.7, 0, 6, 0, { wall: [WALL, 1] }); base(m, 5, 6.4, 7.6, -.6); wall(m, 5, 3, 6.4, 7.6, -.6); m.kind(4, 5).color(ROOF).gable(5.4, 6.4, 1.6, 7.4, 3, -.6, { wall: [WALL, 1] }); chim(m, 3, 7, 1.6); });
   // 2: Ege küpü: düz damlı beyaz ev, taraça, dış merdiven, pergola
-  mk((m) => { base(m, 10, 9); wall(m, 6.4, 6.2, 8.4, -1.8, -.2); wall(m, 4.6, 3.1, 8.8, 3.6, 0); m.kind(13).color('#EFEBE0').box(6, .1, 8, -1.8, 6.05, -.2, { faces: 1 }).box(4.3, .1, 8.4, 3.6, 3.0, 0, { faces: 1 });
+  mk((m) => { base(m, 10, 9); wall(m, 6.4, 6.2, 8.4, -1.8, -.2); wall(m, 4.6, 3.1, 8.8, 3.6, 0); m.kind(13).color('#FFF3DC').box(6, .1, 8, -1.8, 6.05, -.2, { faces: 1 }).box(4.3, .1, 8.4, 3.6, 3.0, 0, { faces: 1 });
     m.kind(0).color(WALL, 1); for (const [w, d, x, z, y] of [[6.5, .3, -1.8, 3.9, 6.2], [6.5, .3, -1.8, -4.3, 6.2], [.3, 8.4, -4.9, -.2, 6.2], [.3, 8.4, 1.3, -.2, 6.2], [4.6, .3, 3.6, 4.3, 3.1], [.3, 8.8, 5.75, 0, 3.1]]) m.box(w, .75, d, x, y - .02, z); for (let i = 0; i < 4; i++) m.box(1.1, .8 + i * .78, 1.35, 6.5, 0, 3.4 - i * 1.35); m.color('#5E93A8').box(4.2, .14, 4.4, 3.6, 5.3, 1.9, { faces: 7 }).box(.18, 2.3, .18, 5.5, 3.1, 3.8, { faces: 4 }).box(.18, 2.3, .18, 5.5, 3.1, 0, { faces: 4 }); });
   // 3: L planlı, iki beşik çatı
   mk((m) => { base(m, 12.6, 7); wall(m, 12.6, 6, 7, 0, -2); m.kind(4, 3).color(ROOF).gable(12.6, 7, 2.3, 0, 6, -2, { wall: [WALL, 1] }); base(m, 6.4, 6, -3, 4); wall(m, 6.4, 6, 6, -3, 4); m.kind(4, 4).color(ROOF).gable(7.2, 6.4, 2.1, -3, 6, 3.2, { ry: Math.PI / 2, wall: [WALL, 1] }); m.kind(0).color(TRIM).box(5.6, .25, 3, 3.2, 2.9, 3); m.box(.22, 2.9, .22, 5.7, 0, 4.2, { faces: 4 }).box(.22, 2.9, .22, .6, 0, 4.2, { faces: 4 }); chim(m, 4, 6.8, -2.8); });
@@ -48,7 +48,7 @@ function midrises() {
   const out = [], mk = (f) => { const m = new Mesher({ verts: 1500 }); f(m); out.push(m.build()); };
   const body = (m, w, h, d, x = 0, z = 0, y0 = 0, kind = 2, bay = 3.5) => m.kind(kind, x + z * 2 + 1).color(WALL, 1).box(w, h, d, x, y0, z, { bay, faces: 4, v0: y0 }), base = (m, w, d, x = 0, z = 0) => m.kind(17).color('#C9C3B3').box(w + .3, 4.2, d + .3, x, -4, z, { faces: 4 });
   const balc = (m, xs, w, fl, n, z, dep = 1.4, col = TRIM, mask = 0) => { m.kind(0).color(col, mask); for (let j = 1; j < n; j++) for (const x of xs) m.box(w, 1.05, dep, x, j * fl - .05, z + dep / 2 * Math.sign(z), { faces: 7 }); };
-  const flat = (m, w, h, d, x = 0, z = 0) => { m.kind(13).color('#D9D4C6').box(w - .5, .1, d - .5, x, h - .25, z, { faces: 1 }); m.kind(0).color(TRIM); for (const [a, b, c, e] of [[w + .3, .35, 0, d / 2], [w + .3, .35, 0, -d / 2], [.35, d, w / 2, 0], [.35, d, -w / 2, 0]]) m.box(a, .9, b, x + c, h - .15, z + e); };
+  const flat = (m, w, h, d, x = 0, z = 0) => { m.kind(13).color('#F1E4CC').box(w - .5, .1, d - .5, x, h - .25, z, { faces: 1 }); m.kind(0).color(TRIM); for (const [a, b, c, e] of [[w + .3, .35, 0, d / 2], [w + .3, .35, 0, -d / 2], [.35, d, w / 2, 0], [.35, d, -w / 2, 0]]) m.box(a, .9, b, x + c, h - .15, z + e); };
   // 0: beş kat, kiremit kırma çatı, boydan balkon
   mk((m) => { base(m, 21.6, 13); body(m, 21.6, 15.5, 13); balc(m, [-5.4, 5.4], 7.4, 3.1, 5, 6.5); balc(m, [0], 8, 3.1, 5, -6.5); m.kind(4, 1).color(ROOF).hip(21.6, 13, 3, 0, 15.5, 0, { e: 1 }); m.kind(0).color(TRIM).box(1, 1.8, 1, 4, 16.4, 2).box(1, 1.8, 1, -5, 16.4, -2); });
   // 1: altı kat, düz dam + geri çekilmiş çatı katı, köşe balkonları
@@ -60,12 +60,12 @@ function midrises() {
   // 4: köşe yapısı (L), dükkânlı
   mk((m) => { base(m, 22, 12, 0, -3); m.kind(7, 2).color('#EFE8D9').box(22, 4.2, 12, 0, 0, -3, { bay: 4.6, faces: 4 }).box(12, 4.2, 10, -5, 0, 7.4, { bay: 4.6, faces: 4 }); m.kind(2, 6).color(WALL, 1).box(22, 15.5, 12, 0, 4.2, -3, { bay: 3.5, faces: 4 }).box(12, 12.4, 10, -5, 4.2, 7.4, { bay: 3.5, faces: 4 }); flat(m, 22, 19.7, 12, 0, -3); flat(m, 12, 16.6, 10, -5, 7.4); balc(m, [5.5], 7, 3.1, 1, 3); m.kind(0).color(TRIM); for (let j = 1; j < 5; j++) m.box(7.4, 1.05, 1.3, 5.6, 4.15 + j * 3.1, 3.6, { faces: 7 }); });
   // 5: on iki katlı nokta blok, çepeçevre balkon
-  mk((m) => { base(m, 17.5, 17.5); body(m, 17.5, 37.2, 17.5); m.kind(0).color(TRIM); for (let j = 1; j < 12; j++) { m.box(20.4, .95, 20.4, 0, j * 3.1 - .1, 0, { faces: 6 }); m.kind(13).color('#CFC9BA').box(20.4, .02, 20.4, 0, j * 3.1 + .55, 0, { faces: 1 }); m.kind(0).color(TRIM); } flat(m, 18.2, 37.2, 18.2); m.kind(17).color('#DCD6C8').box(7, 3.4, 7, 0, 37.2, 0); });
+  mk((m) => { base(m, 17.5, 17.5); body(m, 17.5, 37.2, 17.5); m.kind(0).color(TRIM); for (let j = 1; j < 12; j++) { m.box(20.4, .95, 20.4, 0, j * 3.1 - .1, 0, { faces: 6 }); m.kind(13).color('#EADCC4').box(20.4, .02, 20.4, 0, j * 3.1 + .55, 0, { faces: 1 }); m.kind(0).color(TRIM); } flat(m, 18.2, 37.2, 18.2); m.kind(17).color('#DCD6C8').box(7, 3.4, 7, 0, 37.2, 0); });
   return out;
 }
 
 // ---- Kuleler: 8 üslup, hepsi farklı ölçü ve renkte ----
-const GLASS = ['#7FA9B2', '#8BA6BA', '#86AFA2', '#9DB4BC', '#6E98A8', '#A9BDBE'], STONE = ['#EDE7D8', '#F4F1E8', '#E4DCCB', '#EFE3D0', '#E3E5E0'];
+const GLASS = ['#6FD0C4', '#8E9FE0', '#5FBFA0', '#B79BE6', '#57B8C8', '#F0B45A'], STONE = ['#FFF3DC', '#FFFFFF', '#FFDDB0', '#F9C9B6', '#DCD2F4'];
 const rect = (w, d, c = 0) => (c ? [[-w / 2 + c, d / 2], [w / 2 - c, d / 2], [w / 2, d / 2 - c], [w / 2, -d / 2 + c], [w / 2 - c, -d / 2], [-w / 2 + c, -d / 2], [-w / 2, -d / 2 + c], [-w / 2, d / 2 - c]] : [[-w / 2, d / 2], [w / 2, d / 2], [w / 2, -d / 2], [-w / 2, -d / 2]]).reverse();
 const ell = (a, b, n = 28) => Array.from({ length: n }, (_, i) => [Math.cos(i / n * 6.28318) * a, Math.sin(i / n * 6.28318) * b]);
 const rotP = (P, t, s = 1) => P.map(([x, z]) => [(x * Math.cos(t) - z * Math.sin(t)) * s, (x * Math.sin(t) + z * Math.cos(t)) * s]);
@@ -76,11 +76,11 @@ function tower(m, R, style, w, d, h) {
   m.kind(17).color('#CFC9BB').box(w + 9, 5, d + 9, 0, -4.6, 0, { faces: 5 }); if (style !== 2 && style !== 3) { m.kind(7, sd).color(st).box(w + 6, 8.4, d + 6, 0, .4, 0, { bay: 4.6, faces: 5, top: 13 }); m.kind(0).color(white).box(w + 7, .5, d + 7, 0, 8.6, 0, { faces: 7 }); }
   if (style === 0) { // cam kütle, köşelerde taş yüzgeçler, geri çekilen taç
     const H = F(h * .86, 3.9); m.kind(3, sd).color(g).box(w, H, d, 0, .4, 0, { bay: 1.5, faces: 4 }); m.kind(0).color(st); for (const a of [-1, 1]) for (const b of [-1, 1]) m.box(2, H + 3, 2, a * w / 2, .4, b * d / 2); for (const a of [-1, 1]) for (let i = -1; i <= 1; i++) m.box(.7, H, .9, i * w / 4, .4, a * d / 2);
-    m.kind(13).color('#D9D4C6').box(w, .2, d, 0, H + .3, 0, { faces: 1 }); const T = F(h - H, 3.9); m.kind(3, sd + 4).color(g).box(w * .72, T, d * .72, 0, H + .4, 0, { bay: 1.5, faces: 4 }); m.kind(0).color(white).box(w * .78, .8, d * .78, 0, H + T + .4, 0, { faces: 7 }); roof(H + T + 1, w * .6, d * .6);
+    m.kind(13).color('#F1E4CC').box(w, .2, d, 0, H + .3, 0, { faces: 1 }); const T = F(h - H, 3.9); m.kind(3, sd + 4).color(g).box(w * .72, T, d * .72, 0, H + .4, 0, { bay: 1.5, faces: 4 }); m.kind(0).color(white).box(w * .78, .8, d * .78, 0, H + T + .4, 0, { faces: 7 }); roof(H + T + 1, w * .6, d * .6);
   } else if (style === 1) { // kademeli taş kule
     let y = .4; const k = [1, .84, .66, .46], p = [.46, .27, .17, .10]; for (let i = 0; i < 4; i++) { const H = F(h * p[i], 3.7); m.kind(5, sd + i).color(st).box(w * k[i], H, d * k[i], 0, y, 0, { bay: 1.6, faces: 5, top: 13 }); m.kind(0).color(white).box(w * k[i] + .8, .7, d * k[i] + .8, 0, y + H - .2, 0, { faces: 7 }); y += H; } m.kind(12).color('#D5DADB').cyl(.5, .08, h * .14, 0, y, 0, 6);
   } else if (style === 2) { // silindir
-    const H = F(h, 3.9), r = w * .54; m.kind(7, sd).color(st).prism(ell(r + 4, r + 4), .4, 8.8, { smooth: true, bay: 4.6, top: 13 }); m.kind(3, sd).color(g).prism(ell(r, r), .4, H, { smooth: true, bay: 1.5, top: 13 }); m.kind(0).color(white); for (let i = 1; i < 4; i++) m.prism(ell(r + .5, r + .5), H * i / 4 - .4, H * i / 4 + .5, { smooth: true, cap: false }); m.prism(ell(r + .7, r + .7), H - .5, H + 3.4, { smooth: true, cap: false }); m.kind(13).color('#D9D4C6').cyl(r * .6, r * .6, 4.4, 0, H, 0, 16);
+    const H = F(h, 3.9), r = w * .54; m.kind(7, sd).color(st).prism(ell(r + 4, r + 4), .4, 8.8, { smooth: true, bay: 4.6, top: 13 }); m.kind(3, sd).color(g).prism(ell(r, r), .4, H, { smooth: true, bay: 1.5, top: 13 }); m.kind(0).color(white); for (let i = 1; i < 4; i++) m.prism(ell(r + .5, r + .5), H * i / 4 - .4, H * i / 4 + .5, { smooth: true, cap: false }); m.prism(ell(r + .7, r + .7), H - .5, H + 3.4, { smooth: true, cap: false }); m.kind(13).color('#F1E4CC').cyl(r * .6, r * .6, 4.4, 0, H, 0, 16);
   } else if (style === 3) { // mercek planlı cam kule, taş omurga
     const H = F(h, 3.9), n = 15, a = w * .72, b = d * .42, P = []; for (let i = 0; i < n; i++) { const t = i / (n - 1) * 2 - 1; P.push([t * a, b * (1 - t * t)]); } const Q = P.slice().reverse().concat(P.map(([x, z]) => [x, -z]).slice(1, -1)).reverse();
     m.kind(7, sd).color(st).box(w * 1.5, 7.6, d * 1.1, 0, .4, 0, { bay: 4.6, top: 13 }); m.kind(3, sd).color(g).prism(Q, .4, H, { smooth: true, bay: 1.5, top: 13 }); m.kind(0).color(st); for (const s of [-1, 1]) m.box(1.6, H + 7, 2.6, s * a, .4, 0); m.color(white).prism(Q.map(([x, z]) => [x * 1.02, z * 1.06]), H - .4, H + 1, { smooth: true, top: 13 }); m.kind(3, sd).color(g).box(a * .9, 6, b * .8, 0, H + 1, 0, { bay: 1.5 });
@@ -95,7 +95,7 @@ function tower(m, R, style, w, d, h) {
   }
 }
 
-const TINT = ['#FFFFFF', '#FFFFFF', '#FBF3E2', '#F6E9CF', '#F3DDB8', '#F2D2BC', '#EFD9CF', '#DCE6E4', '#E6E9D4', '#FFFDF7', '#F8EFDC', '#EBC9AE'].map(rgb), TINT2 = ['#FFFFFF', '#FFFFFF', '#FBF6EA', '#F5EAD4', '#F2E0C4', '#EFD8C6', '#DDE6E6', '#E9ECE0', '#F3E4D2'].map(rgb);
+const TINT = ['#FFFFFF', '#FFF3D6', '#FFD98A', '#FFB77A', '#FF9E86', '#F7C4D8', '#CDB4EE', '#A9DDD0', '#BFE3A2', '#FFE9C2', '#FFD0B0', '#FFFFFF'].map(rgb), TINT2 = ['#FFFFFF', '#FFEBC4', '#FFD595', '#FFBE98', '#F8CADB', '#D4C2F0', '#B5E2D6', '#CBE8B0', '#FFF6E2'].map(rgb);
 
 export function createCity(ctx) {
   const { group, mask, rb, roads, lights, trees } = ctx, R = rng(4177), lists = { h: [[], [], [], [], []], m: [[], [], [], [], [], []] }, blocks = [], sites = [];

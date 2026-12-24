@@ -3,13 +3,14 @@
 Konteyner limanı yönetim simülasyonu. Tarayıcıda çalışır (WebGL2, three.js r186, derleme adımı yok, düz ES modülleri).
 Dış dosya yok: bütün modeller, dokular, sesler kodla üretilir. Hedef: Mac'te 60 fps, telefonda 30+ fps.
 
-## Tasarım dili: "maket"
-Eğik odaklı (tilt-shift) fotoğraflanmış, usta elinden çıkmış gerçekçi bir liman maketi.
-- **Gerçekçi oran, zengin ayrıntı.** Low-poly / kristal / üçgen görünüm YOK. Gövdeler yumuşak eğrili, büyük parçaların kenarı pahlı (ışık yakalar), kafes kirişler gerçekten kafes. Korkuluk, merdiven, lamba, halat, boru, antika gibi küçük parçalar maketi inandırıcı yapar.
-- **Net, ayrı renkler.** Turuncu, sarı, mor, yeşil, kırmızı, lacivert, beyaz, turkuaz (LINES). Renk geçişi, kahverengi zemin, neon mor yok. Zeminler sıcak açık beton ve asfalt.
-- **Uluslararası işaret sancakları** oyunun simge dili: B kırmızı = tehlikeli yük, G sarı-mavi dikey çizgiler = kılavuz istiyorum, H beyaz|kırmızı = kılavuz gemide, P mavi çerçeve içinde beyaz = kalkıyorum, Q sarı = giriş izni istiyorum, L sarı-siyah kareler = dur.
-- Işık: sıcak, alçak güneş; altın saat; gece projektörler, pencereler, gemi ışıkları, deniz feneri.
-- Limanın kendi rengi PAL.brand (turuncu): vinçler ve çekiciler.
+## Tasarım dili: "çizgi"
+Sabit izometrik açıyla çizilmiş gibi duran bir dünya (45° yön, 35° yükseklik, ortografik kamera). Modeller 3B'dir, görüntü 2B çizim gibi okunur.
+- **Tek ışık, renkli gölge.** Güneş hep ekranın sol üstünden gelir. Işık alan yüz ılık, gölgede kalan yüz mor-mavidir; gri gölge yoktur. Bütün malzemeler `src/look.js` içindeki aynı hesapla boyanır.
+- **İnce mürekkep çizgi.** Siluetler `src/post.js` içinde derinlikten çizilir; arayüz de aynı mürekkebi (#2A1E45) kalın kullanır.
+- **Düz ve ayrı renkler.** Turuncu, sarı, mor, yeşil, turkuaz. Zeminler fırça lekesi gibi iki üç tonla boyanır; gürültü dokusu ve kir yoktur.
+- **Yaşayan zemin.** Boş saha çayırdır; yapı kurulunca altına döşeme, kamyon geçen yere yol serilir (`src/yardmap.js`).
+- **Uluslararası işaret sancakları** oyunun simge dilidir.
+- Vinç kabini yandan görünen bir kesittir: solda gemi, sağda rıhtım.
 
 ## Kurallar (her modül)
 1. Ölçü ve renkleri `src/specs.js` dosyasından al. Bu dosyayı, `src/kit.js`'i ve başkasının modülünü DEĞİŞTİRME; eksik varsa kendi modülünün içinde çöz ve raporunda yaz.
@@ -23,7 +24,7 @@ Eğik odaklı (tilt-shift) fotoğraflanmış, usta elinden çıkmış gerçekçi
 9. Git işlemi yapma (commit/push ana akışta). Çıktın yalnız kendi dosyaların.
 
 ## Koordinat
-+X doğu, +Y yukarı, +Z güney/deniz. Rıhtım kenarı z=0, beton üstü y=QUAY_Y (4). Oyun kamerası genelde güneydoğudan, denizden karaya bakar (az≈35°, el≈30°, dar açı 26-30°), 80 m ile 1500 m arası uzaklık.
++X doğu, +Y yukarı, +Z güney/deniz. Rıhtım kenarı z=0, beton üstü y=QUAY_Y (4). Oyun kamerası güneydoğudan, denizden karaya bakar ve dönmez.
 
 ## Modül sözleşmeleri
 

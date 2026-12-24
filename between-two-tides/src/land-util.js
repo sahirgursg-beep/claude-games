@@ -252,7 +252,7 @@ export function lightPoints(list) {
         if (aL.z < .5) on *= step(aL.y, uCity); else on *= step(aL.y, uBridge);
         if (aL.z > 1.5 && aL.z < 2.5) on = max(on, .25*step(aL.y,uBridge)) * (.25 + .75*smoothstep(.1,.5,sin(uTime*2.4+aL.w)));
         if (aL.z > 2.5) on *= pow(max(0., sin(uTime*1.6+aL.w)), 24.);
-        float px = aL.x*uH*.5*projectionMatrix[1][1]/max(1.,-mvPosition.z); float s = max(px, 2.2); on *= min(1., px/2.2 + .25); vC = color*on; gl_PointSize = on > .004 ? min(s*2., 160.) : 0.; if (on <= .004) gl_Position = vec4(2.,2.,2.,1.);
+        float px = aL.x*uH*.5*projectionMatrix[1][1]; float s = max(px, 2.2); on *= min(1., px/2.2 + .25); vC = color*on; gl_PointSize = on > .004 ? min(s*2., 160.) : 0.; if (on <= .004) gl_Position = vec4(2.,2.,2.,1.);
         #include <fog_vertex>
       }`,
     fragmentShader: `varying vec3 vC;

@@ -8,6 +8,9 @@ import * as R from './rules.js';
 import { Builder, stdMat, U, clamp, lerp, smooth } from './kit.js';
 import { createEnv } from './env.js';
 import { createLand } from './land.js';
+import { createLife } from './life.js';
+import { LOOK } from './look.js';
+import { AZ, EL } from './cam.js';
 import { createShip, createTug, createPilotBoat, createFishingBoat, createSailboat, createDredger, prewarmShip } from './ships.js';
 import { createBoxBatch } from './boxes.js';
 import { createSTS, createRTG, createRailCrane, createVehicleBatch, RAIL_CRANE_Z } from './equipment.js';
@@ -54,7 +57,7 @@ export class View {
       .on('pick', (e) => this.shipCol(e.s, e.bay, e.row)).on('stow', (e) => this.shipCol(e.s, e.bay, e.row))
       .on('stack', (e) => this.yardCol(e.b, e.i)).on('unstack', (e) => this.yardCol(e.b, e.i)).on('reslot', (e) => this.yardCol(e.b, e.i))
       
-      .on('parcel', () => { this.masts(); this.home = this.tugs.map((_, i) => ({ x: sim.quay[0] - 36 - i * 27, z: 14 })); this.showGrid(this.gridL.visible); }).on('level', (l) => { this.land.setCity(Math.min(10, l), true); this.officeUp(); }).on('facility', (f) => { if (f.kind === 'gate' || f.kind === 'rail') this.fixed(); if (f.kind === 'parcel') this.dredgeShow = { p: f.to, t: 0 }; if (f.kind === 'dredge') this.dredgeShow = { p: -1, t: 0 }; if (f.kind === 'bridge') this.land.setBridge(sim.bridge, 0); });
+      .on('parcel', () => { this.masts(); this.yardGround(); this.home = this.tugs.map((_, i) => ({ x: sim.quay[0] - 36 - i * 27, z: 14 })); this.showGrid(this.gridL.visible); }).on('level', (l) => { this.land.setCity(Math.min(10, l), true); this.officeUp(); }).on('facility', (f) => { if (f.kind === 'gate' || f.kind === 'rail') this.fixed(); if (f.kind === 'parcel') this.dredgeShow = { p: f.to, t: 0 }; if (f.kind === 'dredge') this.dredgeShow = { p: -1, t: 0 }; if (f.kind === 'bridge') this.land.setBridge(sim.bridge, 0); });
   }
   kill(o) { if (!o) return; o.g.removeFromParent(); o.dispose?.(); }
 
@@ -73,8 +76,10 @@ export class View {
     const live = new Set(); let base = 0;
     for (const b of this.sim.builds) { live.add(b.id); let o = this.builds.get(b.id); if (b.kind === 'office') b.level = Math.min(5, Math.ceil(this.sim.level / 2)); if (!o) o = this.addBuild(b); this.placeBuild(b, o); if (b.cols) { b.base = base; base += b.cols.length * 6; } }
     for (const [id, o] of this.builds) if (!live.has(id)) { this.puff(o.g.position.x, QUAY_Y, o.g.position.z, 22); this.kill(o); this.builds.delete(id); }
-    for (const b of this.sim.builds) if (b.cols) for (let i = 0; i < b.cols.length; i++) this.yardCol(b, i); for (let i = base; i < this.yardTop; i++) this.yard.hide(i); this.yardTop = base; if (this.ms) this.masts();
+    for (const b of this.sim.builds) if (b.cols) for (let i = 0; i < b.cols.length; i++) this.yardCol(b, i); for (let i = base; i < this.yardTop; i++) this.yard.hide(i); this.yardTop = base; if (this.ms) this.masts(); this.yardGround();
   }
+  // Döşeme, yol ve boş alan bitkileri yapılara uyar
+  yardGround() { const y = this.land.yard; if (!y) return; y.rebuild(this.sim); y.tread(this.sim.trucks); this.land.yardTrees.refresh(this.sim.parcels, (t) => this.rtime > 1 && this.puff(t.x, QUAY_Y, t.z, 3, 5)); }
   addBuild(b) {
     const g = new THREE.Group(), o = { g, kind: b.kind, level: b.level, k: b.ready > 0 ? 0 : 1 }; this.root.add(g); if (b.kind in BLOCKS) { o.gr = createBlockGround(b.kind, b.level); g.add(o.gr.group); o.rtg = createRTG(RTG_TIER[b.level - 1], b.kind); o.rtier = RTG_TIER[b.level - 1]; this.root.add(o.rtg.group); o.dispose = () => { o.rtg.group.removeFromParent(); o.rtg.dispose?.(); }; } else { o.b = createBuilding(b.kind, b.level); g.add(o.b.group); }
     this.builds.set(b.id, o); if (b.ready > 0) this.puff(this.sim.centerOf(b).x, QUAY_Y, this.sim.centerOf(b).z, 24); return o;
@@ -99,11 +104,16 @@ export class View {
   }
 
   // ───────── toz bulutu: inşaat, yükseltme
-  makeDust() { const n = 180, g = new THREE.BufferGeometry(); this.dp = new Float32Array(n * 3).fill(-999); this.da = new Float32Array(n * 2); g.setAttribute('position', new THREE.BufferAttribute(this.dp, 3)); g.setAttribute('a', new THREE.BufferAttribute(this.da, 2)); this.dv = Array.from({ length: n }, () => ({ l: 0, x: 0, y: 0, z: 0 })); this.di = 0;
-    this.dust = new THREE.Points(g, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { h: { value: 800 }, n: U.uNight }, vertexShader: 'attribute vec2 a; varying float k; uniform float h; void main(){ k=a.x; vec4 m=modelViewMatrix*vec4(position,1.); gl_Position=projectionMatrix*m; gl_PointSize=a.y*h/max(1.,-m.z); }', fragmentShader: 'varying float k; uniform float n; void main(){ float r=length(gl_PointCoord-.5)*2.; float a=smoothstep(1.,.1,r)*k*.5; gl_FragColor=vec4(mix(vec3(.93,.9,.84),vec3(.3,.34,.4),n),a); }' })); this.dust.frustumCulled = false; this.scene.add(this.dust); }
-  puff(x, y, z, r = 20, n = 26) { if (!this.dv) return; for (let i = 0; i < n; i++) { const d = this.dv[this.di], a = Math.random() * 6.28, q = r * (.5 + Math.random() * .5); d.l = 1; d.x = Math.cos(a) * 4; d.z = Math.sin(a) * 4; d.y = 1 + Math.random() * 3; this.dp.set([x + Math.cos(a) * q, y + Math.random() * 3, z + Math.sin(a) * q * .7], this.di * 3); this.da[this.di * 2 + 1] = 10 + Math.random() * 12; this.di = (this.di + 1) % this.dv.length; } }
-  stepDust(dt) { let any = false; for (let i = 0; i < this.dv.length; i++) { const d = this.dv[i]; if (d.l <= 0) { this.da[i * 2] = 0; continue; } any = true; d.l -= dt * .7; this.dp[i * 3] += d.x * dt; this.dp[i * 3 + 1] += d.y * dt; this.dp[i * 3 + 2] += d.z * dt; this.da[i * 2] = Math.max(0, d.l) * Math.min(1, (1 - d.l) * 6); this.da[i * 2 + 1] += dt * 7; } this.dust.visible = any; if (any) { this.dust.geometry.attributes.position.needsUpdate = this.dust.geometry.attributes.a.needsUpdate = true; } }
-
+  makeDust() { this.life = createLife(this.scene); }
+  puff(x, y, z, r = 20, n = 26) { if (!this.life) return; for (let i = 0; i < n * .7; i++) { const a = Math.random() * 6.28, q = r * (.55 + Math.random() * .5), c = Math.cos(a), s = Math.sin(a), k = Math.min(1, .35 + r / 30); this.life.puff(x + c * q, y + .5, z + s * q * .8, { vx: c * 9 * k, vz: s * 9 * k, vy: (2 + Math.random() * 5) * k, r0: 1.2 * k, r1: (3.2 + Math.random() * 3) * k, life: .9 + Math.random() * .7, drag: 2.2, color: i % 3 ? '#FFF6E4' : '#EBD7B4' }); } }
+  // Bacalardan tüten duman
+  smoke(dt) {
+    this.sk = (this.sk || 0) + dt; if (this.sk < .16) return; this.sk = 0; const L_ = this.life, n = (this.skn = (this.skn || 0) + 1);
+    for (const o of this.ships.values()) { const q = o.s, f = o.m.funnel, mv = q.v > .02; if (!f || (!mv && (n + q.id) % 9)) continue; if (mv && (n + q.id) % 3) continue; V.set(f.x, f.y, 0).applyMatrix4(o.g.matrixWorld); L_.puff(V.x, V.y, V.z, { vy: 5 + f.r, r0: f.r * .6, r1: f.r * (mv ? 2.3 : 1.4), life: mv ? 3.2 : 2.1, drag: .5, color: mv ? '#C9BFD2' : '#EFE8EC' }); }
+    for (const t of this.tugs) if (t.v > 3 && n % 2) L_.puff(t.m.group.position.x, t.m.group.position.y + 11, t.m.group.position.z, { vy: 4, r0: .6, r1: 1.7, life: 1.6, color: '#B9AFC4' });
+    for (const T of this.sim.trains) if (n % 2) L_.puff(T.x + T.w.length * 15 + 14, QUAY_Y + 7, RAIL_TRACKS[T.track], { vy: 5, r0: .7, r1: 2.2, life: 1.8, color: '#D8CFDD' });
+    const q = this.sim.quay; L_.hub(0, (q[0] + q[1]) / 2 + 40, 10);
+  }
   // ───────── bindirmeler: seçim çerçevesi, yerleştirme zemini, gemi yanaştırma silueti
   makeOverlays() {
     const flat = (hex, op) => new THREE.MeshBasicMaterial({ color: hex, transparent: true, opacity: op, depthWrite: false, fog: false, toneMapped: false });
@@ -113,15 +123,15 @@ export class View {
     this.arrow = new THREE.Mesh(new THREE.ShapeGeometry(new THREE.Shape([[-4, 0], [0, 5], [4, 0], [1.6, 0], [1.6, -5], [-1.6, -5], [-1.6, 0]].map((p) => new THREE.Vector2(...p)))), flat('#F2B417', .95)); this.arrow.rotation.x = -Math.PI / 2; this.arrow.material.depthTest = false; this.arrow.renderOrder = 9; this.arrow.visible = false; this.ov.add(this.arrow);
     const gl = new THREE.BufferGeometry(); this.gridL = new THREE.LineSegments(gl, new THREE.LineBasicMaterial({ color: '#ffffff', transparent: true, opacity: .28, depthWrite: false, fog: false })); this.gridL.visible = false; this.ov.add(this.gridL);
     this.sel = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(1, 1, 1)), new THREE.LineBasicMaterial({ color: '#FFFFFF', transparent: true, opacity: .95, depthTest: false, fog: false })); this.sel.visible = false; this.sel.renderOrder = 10; this.ov.add(this.sel);
-    this.selF = new THREE.Mesh(q, flat('#F2B417', .32)); this.selF.visible = false; this.selF.renderOrder = 7; this.ov.add(this.selF);
-    this.gship = new THREE.Group(); this.gship.visible = false; this.ov.add(this.gship); this.gshipM = flat('#2C9A57', .55); this.gshipL = new THREE.LineBasicMaterial({ color: '#ffffff', fog: false, depthTest: false, transparent: true });
+    this.selF = new THREE.Group(); this.selA = new THREE.Mesh(new THREE.BufferGeometry(), flat('#2A1E45', 1)); this.selB = new THREE.Mesh(new THREE.BufferGeometry(), flat('#FFC629', 1)); this.selA.renderOrder = 7; this.selB.renderOrder = 8; this.selF.add(this.selA, this.selB); this.selF.visible = false; this.ov.add(this.selF);
+    this.gship = new THREE.Group(); this.gship.visible = false; this.ov.add(this.gship); this.gshipM = flat('#58C46F', .72); this.gshipL = new THREE.LineBasicMaterial({ color: '#ffffff', fog: false, depthTest: false, transparent: true });
     this.qstrip = new THREE.Mesh(q, flat('#2C9A57', .5)); this.qstrip.visible = false; this.qstrip.material.depthTest = false; this.qstrip.renderOrder = 8; this.ov.add(this.qstrip);
   }
   showGrid(on) { this.gridL.visible = on; if (!on) return; const [a, b] = this.sim.quay, p = [], y = QUAY_Y + .16; for (let x = a; x <= b + .1; x += CELL) p.push(x, y, YARD_Z0, x, y, YARD_Z0 - ROWS * CELL); for (let r = 0; r <= ROWS; r++) p.push(a, y, YARD_Z0 - r * CELL, b, y, YARD_Z0 - r * CELL); this.gridL.geometry.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); this.gridL.geometry.computeBoundingSphere(); }
   // yerleştirme hayaleti
   ghost(g) {
     const on = !!g; this.cells.visible = this.arrow.visible = on; if (!on) { this.gh?.g.removeFromParent(); this.gh = null; this.showGrid(false); return; }
-    if (!this.gridL.visible) this.showGrid(true); const [w, d] = this.sim.footOf(g.kind, g.rot); let n = 0; const y = QUAY_Y + .22; for (let i = 0; i < w; i++) for (let j = 0; j < d; j++) { M.makeScale(CELL - .8, 1, CELL - .8); M.setPosition((g.c + i) * CELL + CELL / 2, y, YARD_Z0 - (g.r + j) * CELL - CELL / 2); this.cells.setMatrixAt(n++, M); } this.cells.count = n; this.cells.instanceMatrix.needsUpdate = true; this.cells.material.color.set(g.err ? '#E33B2E' : '#2FB36A');
+    if (!this.gridL.visible) this.showGrid(true); const [w, d] = this.sim.footOf(g.kind, g.rot); let n = 0; const y = QUAY_Y + .22; for (let i = 0; i < w; i++) for (let j = 0; j < d; j++) { M.makeScale(CELL - .8, 1, CELL - .8); M.setPosition((g.c + i) * CELL + CELL / 2, y, YARD_Z0 - (g.r + j) * CELL - CELL / 2); this.cells.setMatrixAt(n++, M); } this.cells.count = n; this.cells.instanceMatrix.needsUpdate = true; this.cells.material.color.set(g.err ? '#E5432F' : '#58C46F');
     const c = { x: g.c * CELL + w * CELL / 2, z: YARD_Z0 - g.r * CELL - d * CELL / 2 }, blk = g.kind in BLOCKS; this.arrow.visible = blk; const s = g.rot === 180 ? -1 : 1; this.arrow.position.set(c.x, y + .1, c.z + s * (d * CELL / 2 + 6)); this.arrow.rotation.z = s > 0 ? 0 : Math.PI;
     const key = g.kind + g.level; if (this.gh?.key !== key) { this.gh?.g.removeFromParent(); const o = new THREE.Group(); if (blk) { o.add(createBlockGround(g.kind, g.level || 1).group); const t = createRTG(RTG_TIER[(g.level || 1) - 1], g.kind); t.setTrolley(0); t.setHoist(9); o.add(t.group); } else o.add(createBuilding(g.kind, g.level || 1).group); this.scene.add(o); this.gh = { key, g: o }; }
     this.gh.g.position.set(c.x, QUAY_Y + (g.err ? .3 : .1), c.z); this.gh.g.rotation.y = g.rot * Math.PI / 180;
@@ -130,11 +140,14 @@ export class View {
   berthGhost(g) {
     this.gship.visible = this.qstrip.visible = !!g; if (!g) return; const S = SHIPS[g.cls], L = S.len / 2, B = S.beam / 2;
     if (this.gship.key !== g.cls) { this.gship.key = g.cls; this.gship.clear(); const sh = new THREE.Shape(); sh.moveTo(-L, 0); sh.quadraticCurveTo(-L * .86, B, -L * .62, B); sh.lineTo(L * .97, B * .94); sh.quadraticCurveTo(L, B * .5, L, 0); sh.quadraticCurveTo(L, -B * .5, L * .97, -B * .94); sh.lineTo(-L * .62, -B); sh.quadraticCurveTo(-L * .86, -B, -L, 0); const geo = new THREE.ExtrudeGeometry(sh, { depth: S.deckY + 1, bevelEnabled: false, curveSegments: 10 }); geo.rotateX(-Math.PI / 2); const m = new THREE.Mesh(geo, this.gshipM), e = new THREE.LineSegments(new THREE.EdgesGeometry(geo, 40), this.gshipL); e.renderOrder = 9; this.gship.add(m, e); }
-    const hex = g.err ? '#E33B2E' : g.wait ? '#F2B417' : '#2FB36A'; this.gshipM.color.set(hex); this.qstrip.material.color.set(hex); this.gship.position.set(g.x, this.sim.tide, this.sim.shipZ(g.cls)); this.qstrip.position.set(g.x, QUAY_Y + .3, -1.7); this.qstrip.scale.set(S.len, 1, 3);
+    const hex = g.err ? '#E5432F' : g.wait ? '#FFC629' : '#58C46F'; this.gshipM.color.set(hex); this.qstrip.material.color.set(hex); this.gship.position.set(g.x, this.sim.tide, this.sim.shipZ(g.cls)); this.qstrip.position.set(g.x, QUAY_Y + .3, -1.7); this.qstrip.scale.set(S.len, 1, 3);
   }
   select(o) { // {kind:'build'|'crane'|'ship', ref}
     this.selO = o; }
-  poseSel() { const o = this.selO; this.sel.visible = this.selF.visible = !!o; if (!o) return; const k = 1 + Math.sin(this.rtime * 5) * .012; let x, y, z, w, h, d, ry = 0; if (o.kind === 'build') { const b = o.ref, f = this.sim.footOf(b.kind, b.rot), c = this.sim.centerOf(b); x = c.x; z = c.z; w = f[0] * CELL; d = f[1] * CELL; h = b.kind in BLOCKS ? 14 : 12; y = QUAY_Y; } else if (o.kind === 'crane') { const c = o.ref; x = c.x; z = -16; w = 23; d = 30; h = 30; y = QUAY_Y; } else if (o.kind === 'ship') { const s = o.ref, S = SHIPS[s.cls]; x = s.x; z = s.z; w = S.len + 4; d = S.beam + 4; h = S.deckY + 4; y = this.sim.tide; ry = s.ry; this.selF.visible = false; } else { const c = o.box; x = c.x; z = c.z; w = c.w; d = c.d; h = c.h || 8; y = QUAY_Y; } this.sel.position.set(x, y + h / 2, z); this.sel.scale.set(w * k, h, d * k); this.sel.rotation.y = ry; this.selF.position.set(x, y + .2, z); this.selF.scale.set(w * k, 1, d * k); }
+  // Köşesi yuvarlak kalın çerçeve: seçilen nesnenin tabanını sarar
+  frameGeo(w, d, r, t) { const rr = (P, x, z, q, cw) => { const f = (a, b, c, e) => { P.moveTo(-x + q, -z); P.lineTo(x - q, -z); P.quadraticCurveTo(x, -z, x, -z + q); P.lineTo(x, z - q); P.quadraticCurveTo(x, z, x - q, z); P.lineTo(-x + q, z); P.quadraticCurveTo(-x, z, -x, z - q); P.lineTo(-x, -z + q); P.quadraticCurveTo(-x, -z, -x + q, -z); }; f(); return P; }; const S = rr(new THREE.Shape(), w / 2 + t, d / 2 + t, r + t); S.holes.push(rr(new THREE.Path(), w / 2 - t, d / 2 - t, Math.max(.2, r - t))); const g = new THREE.ShapeGeometry(S, 6); g.rotateX(-Math.PI / 2); return g; }
+  poseSel() { const o = this.selO; this.sel.visible = false; this.selF.visible = !!o; if (!o) return; let x, y = QUAY_Y, z, w, d, ry = 0; if (o.kind === 'build') { const b = o.ref, f = this.sim.footOf(b.kind, b.rot), c = this.sim.centerOf(b); x = c.x; z = c.z; w = f[0] * CELL; d = f[1] * CELL; } else if (o.kind === 'crane') { x = o.ref.x; z = -16; w = 27; d = 32; } else if (o.kind === 'ship') { const s = o.ref, S = SHIPS[s.cls]; x = s.x; z = s.z; w = S.len + 7; d = S.beam + 7; y = this.sim.tide; ry = s.ry; } else { const c = o.box; x = c.x; z = c.z; w = c.w; d = c.d; }
+    const key = w + '/' + d; if (this.selK !== key) { this.selK = key; this.selA.geometry.dispose(); this.selB.geometry.dispose(); this.selA.geometry = this.frameGeo(w, d, 5, 1.5); this.selB.geometry = this.frameGeo(w, d, 5, .85); } const k = 1 + (.5 + .5 * Math.sin(this.rtime * 5)) * Math.min(.03, 1.6 / w); this.selF.position.set(x, y + .3, z); this.selF.rotation.y = ry; this.selF.scale.set(k, 1, k); }
 
   // Ekran ışınının ilk değdiği oyun nesnesi
   pick(ray) {
@@ -149,7 +162,7 @@ export class View {
   // ───────── kare
   frame(dt, sdt) { // dt gerçek süre, sdt oyun süresi
     this.rtime += dt; this.t += dt * (sdt > 0 ? 1 : .3); const s = this.sim, w = s.weather, E_ = this.env, st = E_.state; st.hour = s.hour; st.tide = s.tide; st.wind = w.wind; st.rain = w.rain; st.fog = w.fog; st.storm = w.storm;
-    E_.update(dt, this.t); const envS = (this.envS ??= { night: 0, wind: 0 }); envS.night = E_.night || 0; envS.wind = w.wind; envS.storm = w.storm; envS.rain = w.rain; const t = this.t;
+    E_.update(dt, this.t); const envS = (this.envS ??= { night: 0, wind: 0 }); envS.night = E_.night || 0; envS.wind = w.wind; envS.storm = w.storm; envS.rain = w.rain; envS.storm = w.storm || 0; const t = this.t;
     // parseller: deniz dolduruluyor
     PARCELS.forEach((p, i) => { const k = s.parcels[i] ? 1 : s.fill?.i === i ? s.fill.k : 0; if (this.parK[i] !== k) { const a = this.parK[i]; this.parK[i] = k; this.land.setParcel(i, k); if (Math.floor(a * 6) !== Math.floor(k * 6) || k === 1) this.env.refreshSeabed?.({ x0: p.x0 - 40, z0: -250, x1: p.x1 + 40, z1: 60 }); } });
     if (s.bridge && s.bridgeK > 0) this.land.setBridge(s.bridge, 1 - s.bridgeK / 24); else if (this.brDone !== s.bridge) { this.brDone = s.bridge; this.land.setBridge(s.bridge, 1); }
@@ -163,13 +176,14 @@ export class View {
     const vv = this.veh, n = (this.vn ??= { tractor: 0, truck: 0, loco: 0, wagon: 0, car: 0, van: 0 }); for (const k in n) n[k] = 0;
     this.hwY ??= this.land.roads?.find((r) => r.name === 'sahil')?.pts[0][1]; const gy = (z) => (z < -236 ? this.hwY ?? QUAY_Y : z < -231 ? lerp(this.hwY ?? QUAY_Y, QUAY_Y, (z + 236) / 5) : QUAY_Y);
     for (const q of s.trucks) { if (q.hid) continue; const k = q.kind === 'road' ? 'truck' : 'tractor', b = vv[k]; if (n[k] >= b.max) continue; const y = gy(q.z) + .1; b.set(n[k]++, q.x, y, q.z, q.ry, k === 'truck' ? CABS[q.col] : '#F0781E'); if (q.box) { const ox = b.boxX || 0; box(q.x + Math.cos(q.ry) * ox, y + (b.boxY ?? 1.35) + BOX.h / 2, q.z - Math.sin(q.ry) * ox, q.ry, q.box); } }
+    if ((this.yk = (this.yk || 0) + dt) > .4) { this.yk = 0; if (this.land.yard?.tread(s.trucks)) this.land.yardTrees.refresh(s.parcels, (t) => this.puff(t.x, QUAY_Y, t.z, 3, 5)); }
     for (const T of s.trains) { const z = RAIL_TRACKS[T.track], y = this.land.railY ?? QUAY_Y + .5, lx = T.x + T.w.length * 15 + 11.5; if (n.loco < vv.loco.max) vv.loco.set(n.loco++, lx, y, z, 0, '#F0781E'); for (const wg of T.w) { if (n.wagon >= vv.wagon.max) break; const x = T.x + wg.dx; vv.wagon.set(n.wagon++, x, y, z, 0, '#8C959A'); if (wg.box) box(x + (vv.wagon.boxX || 0), y + (vv.wagon.boxY ?? 1.2) + BOX.h / 2, z, 0, wg.box); } }
     if (s.rail && this.rc && s.railCrane) { const c = s.railCrane; this.rc.group.position.x = c.x; this.rc.setTrolley(c.tz - RAIL_CRANE_Z); this.rc.setHoist(c.hy - QUAY_Y); this.rc.update?.(sdt, t, envS); if (c.box) box(c.x, c.hy - BOX.h / 2, c.tz, 0, c.box); }
     this.traffic(sdt, n); for (const k in vv) { const b = vv[k]; for (let i = n[k]; i < b.n; i++) b.hide(i); b.n = n[k]; b.commit(); }
     for (let i = mi; i < (this.mn || 0); i++) this.mov.hide(i); this.mn = mi; this.mov.commit(); this.yard.commit();
     // gemiler, römorkörler, tekneler
     for (const o of this.ships.values()) { this.poseShip(o, sdt); o.b.commit(); o.m.update(sdt, t, envS); const q = o.s; if (q.v > .02) this.env.addWake('s' + q.id, wk(o, q.x, q.z, q.ry, o.lay.len, o.lay.beam, q.v)); else if (o.wk) { o.wk.speed = 0; this.env.removeWake('s' + q.id); o.wk = null; } }
-    this.boats(sdt, envS); this.dredging(sdt, dt, envS); this.land.update(sdt, t, envS); this.stepDust(dt); this.poseSel();
+    this.boats(sdt, envS); this.dredging(sdt, dt, envS); this.land.update(sdt, t, envS); if (sdt > 0) this.smoke(sdt); this.life.update(dt, t, envS, this.env.sky, this.zoomD || 400, this.cam, this.sim.tide); this.poseSel();
   }
   traffic(dt, n) { // kentte ve sahil yolunda özel araçlar
     const rd = this.land.roads || [], lv = this.sim.level, br = this.sim.bridge >= 5, ok = (r) => (r.r.level || 1) <= lv && (r.r.name !== 'kopru' || br), key = (p) => Math.round(p[0] / 6) + ',' + Math.round(p[2] / 6);
@@ -204,13 +218,13 @@ export class View {
     else if (kind === 'rail') { const c = createRailCrane(); g.add(c.group); r = 17; g.position.y = -9; } else if (kind === 'ship') { const s = createShip(level, 0, '', 1); g.add(s.group); r = s.len * .55; }
     else { const b = createBuilding(kind, level); g.add(b.group); r = { tower: 26 + level * 7, wind: 40 + level * 9, office: 20 + level * 4, lighthouse: 20, gate: 34, park: 12, garage: 19, workshop: 19, customs: 17, cfs: 26 }[kind] || 20; if (kind === 'tower' || kind === 'wind' || kind === 'lighthouse') g.position.y = -r * .55; }
     g.traverse((o) => { if (o.material && (o.material.blending === THREE.AdditiveBlending || (o.material.transparent && o.material.isShaderMaterial))) o.visible = false; }); if (!(kind in BLOCKS) && !['crane', 'rail', 'ship'].includes(kind)) { g.updateMatrixWorld(true); const bx = new THREE.Box3(), q = new THREE.Box3(); g.traverse((o) => { if (o.isMesh && o.visible) { o.geometry.computeBoundingBox(); q.copy(o.geometry.boundingBox).applyMatrix4(o.matrixWorld); bx.union(q); } }); const c = bx.getCenter(new THREE.Vector3()), z = bx.getSize(new THREE.Vector3()); g.position.sub(c); r = Math.max(z.y * .56, Math.hypot(z.x, z.z) * .4); this.thC = 1; } else this.thC = 0;
-    sc.environment = this.scene.environment; sc.environmentIntensity = .85; const sun = new THREE.DirectionalLight('#FFE9C8', 3.3); sun.position.set(3.4, 4, 2.6); sc.add(sun); sc.add(new THREE.AmbientLight('#BFD8DC', .4));
-    const cam = new THREE.PerspectiveCamera(24, W / H, 1, 900), D = r / Math.tan(12 * Math.PI / 180) * .78; cam.position.set(D * .5, D * .42, D * .76); cam.lookAt(0, this.thC ? 0 : r * .12, 0);
-    const rt = new THREE.WebGLRenderTarget(W * 2, H * 2, { samples: 4, colorSpace: THREE.SRGBColorSpace }), n = U.uNight.value, w = U.uWet.value, old = this.r.getRenderTarget(), tm = this.r.toneMapping, sh = this.r.shadowMap.enabled; U.uNight.value = 0; U.uWet.value = 0; const cc = new THREE.Color(), ca = this.r.getClearAlpha(); this.r.getClearColor(cc); this.r.setClearColor(0, 0); this.r.toneMapping = THREE.NeutralToneMapping; this.r.setRenderTarget(rt); this.r.clear(); this.r.render(sc, cam); const px = new Uint8Array(W * H * 16); this.r.readRenderTargetPixels(rt, 0, 0, W * 2, H * 2, px); this.r.setRenderTarget(old); this.r.setClearColor(cc, ca); this.r.toneMapping = tm; U.uNight.value = n; U.uWet.value = w; rt.dispose();
+    sc.fog = this.scene.fog; const sun = new THREE.DirectionalLight('#FFFFFF', 1); sun.position.set(-3, 5.2, 3.3); sc.add(sun); const keep = ['sun', 'sky', 'gnd', 'rim', 'mist', 'cloud'].map((k) => [LOOK[k], LOOK[k].slice()]); LOOK.sun.set([1.16, 1.07, .93]); LOOK.sky.set([.62, .66, .88]); LOOK.gnd.set([.56, .47, .65]); LOOK.rim[3] = .5; LOOK.mist[3] = 0; LOOK.cloud[2] = 0;
+    const hh = r * .74, hw = hh * W / H, cam = new THREE.OrthographicCamera(-hw, hw, hh, -hh, 1, 1200), ce = Math.cos(EL) * 500; cam.position.set(Math.sin(AZ) * ce, Math.sin(EL) * 500, Math.cos(AZ) * ce); cam.lookAt(0, this.thC ? 0 : r * .12, 0);
+    const rt = new THREE.WebGLRenderTarget(W * 2, H * 2, { samples: 4, colorSpace: THREE.SRGBColorSpace }), n = U.uNight.value, w = U.uWet.value, old = this.r.getRenderTarget(), tm = this.r.toneMapping, sh = this.r.shadowMap.enabled; U.uNight.value = 0; U.uWet.value = 0; const cc = new THREE.Color(), ca = this.r.getClearAlpha(); this.r.getClearColor(cc); this.r.setClearColor(0, 0); this.r.toneMapping = THREE.NoToneMapping; this.r.setRenderTarget(rt); this.r.clear(); this.r.render(sc, cam); const px = new Uint8Array(W * H * 16); this.r.readRenderTargetPixels(rt, 0, 0, W * 2, H * 2, px); this.r.setRenderTarget(old); this.r.setClearColor(cc, ca); this.r.toneMapping = tm; for (const [k, v] of keep) k.set(v); U.uNight.value = n; U.uWet.value = w; rt.dispose();
     const cv = document.createElement('canvas'); cv.width = W * 2; cv.height = H * 2; const c = cv.getContext('2d'), im = c.createImageData(W * 2, H * 2); const enc = (v) => v; for (let y = 0; y < H * 2; y++) for (let x = 0; x < W * 2; x++) { const a = ((H * 2 - 1 - y) * W * 2 + x) * 4, b = (y * W * 2 + x) * 4; im.data[b] = enc(px[a]); im.data[b + 1] = enc(px[a + 1]); im.data[b + 2] = enc(px[a + 2]); im.data[b + 3] = px[a + 3]; } c.putImageData(im, 0, 0); const url = cv.toDataURL('image/png'); this.th.set(key, url); return url;
   }
   project(x, y, z, out) { V.set(x, y, z).project(this.cam); out.x = (V.x * .5 + .5) * this.w; out.y = (.5 - V.y * .5) * this.h; out.on = V.z < 1 && V.x > -1.1 && V.x < 1.1 && V.y > -1.1 && V.y < 1.1; return out; }
   detail() { this.land.setDetail?.({ low: 0, mid: 1, high: 2 }[this.quality]); }
-  resize(w, h, dpr) { this.w = w; this.h = h; this.cam.aspect = w / h; this.cam.updateProjectionMatrix(); this.env.resize(w, h, dpr); if (this.dust) this.dust.material.uniforms.h.value = h * 1.9; }
+  resize(w, h, dpr) { this.w = w; this.h = h; this.env.resize(w, h, dpr); }
 }
 const wk = (o, x, z, ry, len, beam, speed) => { const w = (o.wk ??= {}); w.x = x; w.z = z; w.ry = ry; w.len = len; w.beam = beam; w.speed = speed; return w; };

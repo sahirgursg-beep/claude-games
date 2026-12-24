@@ -202,7 +202,7 @@ function poolMaterial(head) {
       gl_Position=projectionMatrix*modelViewMatrix*p; }`,
     fragmentShader: `varying vec2 vU; uniform float uNight,uWet; uniform vec3 uC; void main(){ float k;
       #ifdef HEAD
-        float x=vU.x, w=.10+.55*x, a=abs(vU.y)-.16*(1.-x*.6); k=exp(-a*a/(w*w)*3.2)*smoothstep(0.,.10,x)*pow(1.-x,1.6)*smoothstep(1.,.75,abs(vU.y))*.55;
+        float x=clamp(vU.x,0.,1.), w=.10+.55*x, a=abs(vU.y)-.16*(1.-x*.6); k=exp(-a*a/(w*w)*3.2)*smoothstep(0.,.10,x)*pow(max(0.,1.-x),1.6)*smoothstep(1.,.75,abs(vU.y))*.55;
       #else
         float r=min(1.,dot(vU,vU)); k=1.-r; k=k*k*k*.24;
       #endif

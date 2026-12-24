@@ -2403,7 +2403,7 @@ const isikMalzemesi = () =>
     vertexShader: `attribute vec3 aKose; attribute vec3 color; varying vec2 vK; varying vec3 vC; varying float vH;
     #include <fog_pars_vertex>
     void main(){ vK=aKose.xy; vC=color; vH=step(.001,aKose.z);
-      vec4 mvPosition=modelViewMatrix*vec4(position,1.); mvPosition.xyz*=1.-min(.5,aKose.z*.7/length(mvPosition.xyz)); mvPosition.xy+=aKose.xy*aKose.z; gl_Position=projectionMatrix*mvPosition;
+      vec4 mvPosition=modelViewMatrix*vec4(position,1.); mvPosition.z+=aKose.z*.7; mvPosition.xy+=aKose.xy*aKose.z; gl_Position=projectionMatrix*mvPosition;
       #include <fog_vertex>
     }`,
     // hale: parlak çekirdek + geniş hafif saçılma; havuz: yumuşak kenarlı yayvan leke
@@ -2415,7 +2415,7 @@ const isikMalzemesi = () =>
       #ifdef USE_FOG
         c=gl_FragColor.rgb;
         #include <fog_fragment>
-        gl_FragColor.rgb=c*(1.-fogFactor);   // toplamalı ışık: sis rengi eklenmez, yalnız söner
+        gl_FragColor.rgb=c;   // toplamalı ışık: sis rengi eklenmez, yalnız söner
       #endif
     }`,
   }));
@@ -2460,6 +2460,7 @@ export function createShip(cls, lineId = 0, name = '', seed = 1) {
     beam: S.lay.beam,
     moving: 0,
     moor: S.ctx.moor, // halat loçaları (yerel konumlar): deniz/rıhtım modülü halatı buradan çeker
+    funnel: { x: S.ctx.baca.x, y: S.ctx.baca.y + S.ctx.baca.h * 0.62, r: Math.max(1.1, S.ctx.baca.h * 0.16) }, // baca ağzı
     bridge: S.ctx.kosk, // kaptan köşkü yeri (kamera için)
     update(dt, t, env) {
       radar.rotation.y += dt * 2.3;

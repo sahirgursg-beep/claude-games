@@ -16,14 +16,14 @@ function buildWall(m) {
   for (const p of PARCELS) {
     const w = p.x1 - p.x0, n = w / 28;
     for (let i = 0; i < n; i++) { // 28 m'lik kesonlar: sırayla oturur
-      const x0 = p.x0 + i * 28, x1 = x0 + 28, ph = (p.x0 >= 0 || p.id === 0 ? i : n - 1 - i) / n; m.growth(p.id, ph, 0).color('#C9C4B6').kind(10);
+      const x0 = p.x0 + i * 28, x1 = x0 + 28, ph = (p.x0 >= 0 || p.id === 0 ? i : n - 1 - i) / n; m.growth(p.id, ph, 0).color('#EFDDC0').kind(10);
       m.quad([x0, -17, 0], [x1, -17, 0], [x1, QUAY_Y - .55, 0], [x0, QUAY_Y - .55, 0]);
-      m.color('#D6D1C3').quad([x0, QUAY_Y - .55, .28], [x1, QUAY_Y - .55, .28], [x1, QUAY_Y, .28], [x0, QUAY_Y, .28]); m.quad([x0, QUAY_Y - .55, 0], [x1, QUAY_Y - .55, 0], [x1, QUAY_Y - .55, .28], [x0, QUAY_Y - .55, .28]);
+      m.color('#FFF1D8').quad([x0, QUAY_Y - .55, .28], [x1, QUAY_Y - .55, .28], [x1, QUAY_Y, .28], [x0, QUAY_Y, .28]); m.quad([x0, QUAY_Y - .55, 0], [x1, QUAY_Y - .55, 0], [x1, QUAY_Y - .55, .28], [x0, QUAY_Y - .55, .28]);
       m.kind(0).color('#E2B024').quad([x0, QUAY_Y, .28], [x1, QUAY_Y, .28], [x1, QUAY_Y, 0], [x0, QUAY_Y, 0]);
     }
     for (const [sx, part] of [[-1, 5 + p.id], [1, 10 + p.id]]) { // yan duvarlar (komşu parsel açılınca gizlenir)
       const x = sx < 0 ? p.x0 : p.x1;
-      for (let j = 0; j < 8; j++) { const z0 = -j * 29, z1 = Math.max(RAIL_Z1, z0 - 29); m.growth(part, j / 10, 0).color('#C9C4B6').kind(10); sx > 0 ? m.quad([x, -17, z0], [x, -17, z1], [x, QUAY_Y, z1], [x, QUAY_Y, z0]) : m.quad([x, -17, z1], [x, -17, z0], [x, QUAY_Y, z0], [x, QUAY_Y, z1]); }
+      for (let j = 0; j < 8; j++) { const z0 = -j * 29, z1 = Math.max(RAIL_Z1, z0 - 29); m.growth(part, j / 10, 0).color('#EFDDC0').kind(10); sx > 0 ? m.quad([x, -17, z0], [x, -17, z1], [x, QUAY_Y, z1], [x, QUAY_Y, z0]) : m.quad([x, -17, z1], [x, -17, z0], [x, QUAY_Y, z0], [x, QUAY_Y, z1]); }
       // kenar babası (bordür) ve korkuluk
       m.growth(part, .5, 1).kind(0).color('#F2B417').box(.45, .32, 212, x - sx * .3, QUAY_Y, -106);
       m.color('#F4F3EE').kind(0); for (let z = -6; z > -196; z -= 4) m.box(.09, 1.15, .09, x - sx * .8, QUAY_Y, z, { faces: 4 }); m.box(.08, .08, 192, x - sx * .8, QUAY_Y + 1.1, -101, { faces: 5 }); m.box(.06, .06, 192, x - sx * .8, QUAY_Y + .6, -101, { faces: 5 });
@@ -65,34 +65,33 @@ function ring(m, r, ri, x, y, z0, len, seg) {
 function deckMaterial() {
   const m = new THREE.MeshStandardMaterial({ roughness: 1, metalness: 1 });
   m.onBeforeCompile = (s) => {
-    Object.assign(s.uniforms, { uNight: U.uNight, uWet: U.uWet, uPart: L.uPart, uNoise: L.uNoise, uNoiseN: L.uNoiseN });
+    Object.assign(s.uniforms, { uNight: U.uNight, uWet: U.uWet, uPart: L.uPart, uNoise: L.uNoise, uNoiseN: L.uNoiseN, uYard: L.uYard, uYardR: L.uYardR });
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\n' + PART_PARS + 'varying vec2 vQ; varying float vK;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvQ = position.xz; vK = uPart[int(aGrow.x+.5)]; if (vK < .6) transformed = vec3(0.,-9000.,0.);');
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec2 vQ; varying float vK; uniform float uNight, uWet; float gR, gM; vec2 gB;\n${GLSL_LINES}
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec2 vQ; varying float vK; uniform float uNight, uWet; uniform sampler2D uYard; uniform vec4 uYardR; float gR, gM; vec2 gB;\n${GLSL_LINES}
       float seg(vec2 p, vec2 a, vec2 b, float w){ vec2 d=b-a; float t=clamp(dot(p-a,d)/dot(d,d),0.,1.); return length(p-a-d*t)-w; }
       float arrow(vec2 p){ return min(max(abs(p.y)-.09, abs(p.x+.6)-1.5), max(abs(p.y)-(2.3-p.x)*.36, .9-p.x)); }`)
       .replace('#include <color_fragment>', /* glsl */`
       vec2 q = vQ; float x = q.x, z = q.y; vec2 w2 = vec2(max(fwidth(x),1e-3), max(fwidth(z),1e-3)); float w = max(w2.x, w2.y);
       if (vK < .999) { vec2 cc = floor(q/7.); float o = .60 + .30*clamp(-z/240.,0.,1.) + .04*h21(cc); if (vK < o) discard; }
-      vec4 n0 = texture2D(uNoise, q/6.3), n1 = texture2D(uNoise, rot2(q)/41.), n2 = texture2D(uNoise, q/177.); gM = 0.; gR = .9;
+      vec4 n0 = texture2D(uNoise, q/9.), n1 = texture2D(uNoise, rot2(q)/47.), n2 = texture2D(uNoise, q/177.); gM = 0.; gR = .9; float br = (n0.r-.5)*.16 + (n0.g-.5)*.10;
       float zA = band(z, w2.y, -42., 1.), zR = band(z, w2.y, -196., -182.), zT = band(z, w2.y, -240., -196.), zY = max(0., 1.-zA-zR-zT);
       float gate = band(x, w2.x, ${(GATE.x - GATE.w / 2).toFixed(1)}, ${(GATE.x + GATE.w / 2).toFixed(1)})*zT;
-      // döküm anoları: her ano az farklı ton
-      float t7 = h21(floor(q/7.)), t14 = h21(floor(q/14.)+9.); float fade = 1.-smoothstep(1.2,4.,w);
-      vec3 con = mix(${G('#CFCABD')}, ${G('#BDB8AB')}, n1.r); con *= 1.+(t7-.5)*.075*fade; con *= .95+.10*n0.g+.06*(n2.r-.5);
-      vec3 yard = mix(${G('#B5B1A5')}, ${G('#A4A197')}, n1.a); yard *= 1.+(t7-.5)*.09*fade+(t14-.5)*.05*fade; yard *= .94+.12*n0.g+.12*(n2.a-.5);
-      vec3 asp = mix(${G('#666B6E')}, ${G('#787C7D')}, n1.r); asp *= .92+.16*n0.g;
-      vec3 col = con*zA + yard*zY + asp*zR + mix(yard*1.04, asp, gate)*zT; float road = zR + gate;
-      // onarım yamaları
-      vec2 pc = floor(q/vec2(17.,9.)); vec2 pf = q-pc*vec2(17.,9.); float ph = h21(pc+3.1); vec2 pa = vec2(2.+6.*h21(pc+1.), 1.5+2.*h21(pc+2.)), pb = pa+vec2(2.5+5.*h21(pc+5.), 1.8+2.8*h21(pc+6.));
-      float pat = step(.82,ph)*band(pf.x,w2.x,pa.x,pb.x)*band(pf.y,w2.y,pa.y,pb.y); col = mix(col, ph > .92 ? asp*1.12 : col*1.09, pat*.7*(1.-zR));
-      // derzler (7 m) ve inşa ızgarası (14 m)
-      float jw = .09; float j7 = max(pulse(x+.045, w2.x, 7., 0., jw), pulse(z+.045, w2.y, 7., 0., jw)); float j14 = max(pulse(x+.07, w2.x, 14., 0., .14), pulse(z+.07, w2.y, 14., 0., .14)); col *= 1.-.34*max(j7, j14)*(1.-road)*(1.-.35*zA);
-      // lastik izleri ve lekeler
-      float tr = texture2D(uNoise, vec2(x/110., z/2.6)).r; float ln = zA*.8+zR+.35*zY; col *= 1.-.17*smoothstep(.52,.78,tr)*ln*(.45+.55*smoothstep(.35,.65,n2.r)); float tv = texture2D(uNoise, vec2(z/90.+.4, x/3.1)).a; col *= 1.-.16*smoothstep(.54,.75,tv)*(gate+.4*zY);
-      float oil = smoothstep(.60,.76,texture2D(uNoise, q/19.).a)*smoothstep(.45,.65,n1.a); col *= 1.-.2*oil*(zA+zR*.6+zY*.6); col *= 1.-.10*smoothstep(.5,.7,n2.r*.5+n1.r*.5);
+      // çayır: arazi ile aynı fırça
+      float t1 = smoothstep(.44,.56, n1.r*.5+n2.a*.5 + br*.45), t2 = smoothstep(.53,.61, n2.r*.75+n1.a*.25 + br*.45), t3 = smoothstep(.62,.68, n1.a + br*.5); vec3 grass = mix(${G('#7DB546')}, ${G('#98C855')}, t1); grass = mix(grass, ${G('#C3DA68')}, t2*.7); grass = mix(grass, ${G('#69A843')}, t3*.6);
+      vec2 tc = floor(q/1.9), tf = fract(q/1.9)-.5; float th = h21(tc), fq = w2.x+w2.y; float tuft = smoothstep(.17,.10, length(tf-(vec2(h21(tc+2.),h21(tc+5.))-.5)*.6))*(1.-smoothstep(.35,.9,fq)); grass = mix(grass, grass*vec3(.72,.84,.66), tuft*step(.80,th)); vec3 flw = h21(tc+8.) < .4 ? ${G('#FFE27A')} : h21(tc+8.) < .7 ? ${G('#FFFFFF')} : ${G('#C68AE0')}; grass = mix(grass, flw, tuft*step(th,.17)*smoothstep(.47,.56,n1.r+br));
+      // döşeme (iri plaklar) ve yol
+      float fade = 1.-smoothstep(1.2,4.,w); vec2 pq = q/7.; float t7 = h21(floor(pq)); vec3 con = mix(${G('#EBD9BA')}, ${G('#F6E8CC')}, step(.5,t7)*.55+.25); con *= .98+.04*n0.g; vec2 pe = abs(fract(pq)-.5); float jl = smoothstep(.482-w/14., .490, max(pe.x,pe.y)); con *= 1.-.17*jl*fade; con = mix(con, ${G('#DDC6A2')}, smoothstep(.62,.65,n1.a+br)*.55);
+      vec3 asp = mix(${G('#7A778D')}, ${G('#848197')}, smoothstep(.47,.53,n1.r+br));
+      vec2 yd = texture2D(uYard, (q-uYardR.xy)*uYardR.zw).rg*zY; float wob = (n0.r-.5)*.10, ew = clamp(w*.10,.03,.4), pv = max(yd.r, yd.g) + wob; float pave = smoothstep(.5-ew,.5+ew,pv), curb = smoothstep(.40-ew,.40+ew,pv)*(1.-pave), dirt = smoothstep(.14,.18,pv + br*.8);
+      float rdv = yd.g + wob*.5; float road = smoothstep(.62-ew,.62+ew, rdv), rl = smoothstep(.68-ew,.68+ew,rdv)*(1.-smoothstep(.75-ew,.75+ew,rdv));
+      vec3 col = mix(grass, ${G('#D9BC7C')}, dirt*(1.-pave)*.85); col = mix(col, ${G('#FFF4DC')}, curb); col = mix(col, con, pave); col = mix(col, asp, road); col = mix(col, ${G('#F6EBD2')}, rl*.55*step(.5,yd.r > .4 ? 0. : 1.));
+      col = mix(col, con, zA); col = mix(col, asp, zR); vec3 tk = mix(grass, ${G('#D9BC7C')}, smoothstep(.52,.56,n1.r+br)*.8); col = mix(col, mix(tk, asp, gate), zT); road = max(road, zR + gate); float ln = zA*.7+zR+road*zY;
+      // lastik izleri: geniş, yumuşak şeritler
+      float tr = texture2D(uNoise, vec2(x/140., z/3.4)).r; col *= 1.-.10*smoothstep(.54,.58,tr)*(zA*.8+zR);
+      col = mix(col, ${G('#FFF4DC')}, (band(z,w2.y,-42.9,-42.)+band(z,w2.y,-182.,-181.1))*(zY+zA)*(1.-road)*.9);
       // ---- boya ----
-      vec3 WH = ${G('#F1EFE8')}, YE = ${G('#EDB01B')}; float wear = .78+.22*smoothstep(.75,.45,n0.r); float a, wl = 0., yl = 0.;
-      yl += band(z,w2.y,-.62,.2); yl += .85*band(z,w2.y,-2.95,-1.05)*pulse(x+z,w*1.4,2.4,0.,.55)*(1.-smoothstep(.8,2.,w)*.55);
+      vec3 WH = ${G('#FFFFFF')}, YE = ${G('#FFC21F')}; float wear = 1.; float a, wl = 0., yl = 0.;
+      yl += band(z,w2.y,-3.,.2)*pulse(x+z,w*1.4,5.6,0.,2.8); wl += band(z,w2.y,-3.,.2)*(1.-pulse(x+z,w*1.4,5.6,0.,2.8))*.0; col = mix(col, ${G('#3A3550')}, band(z,w2.y,-3.,.2)*(1.-pulse(x+z,w*1.4,5.6,0.,2.8)));
       wl += band(z,w2.y,-14.05,-13.85)+band(z,w2.y,-18.15,-17.95); wl += (band(z,w2.y,-9.8,-9.6)+band(z,w2.y,-22.4,-22.2)+band(z,w2.y,-6.,-5.8)+band(z,w2.y,-26.2,-26.))*pulse(x,w2.x,6.,0.,3.);
       wl += pulse(x-6.85,w2.x,14.,0.,.3)*(band(z,w2.y,-13.85,-12.7)+band(z,w2.y,-19.3,-18.15));                    // vinç altı duruş işaretleri
       wl += band(z,w2.y,-30.7,-30.45)+band(z,w2.y,-39.55,-39.3); yl += band(z,w2.y,-35.1,-34.9)*pulse(x,w2.x,7.,0.,3.4);
@@ -103,8 +102,8 @@ function deckMaterial() {
       // vinç rayı kanalları
       for (int i = 0; i < 2; i++) { float rz = i == 0 ? -4. : -28.; float dz = z-rz; float bm = band(dz,w2.y,-.95,.95); col = mix(col, con*1.06, bm*.75); float gr = band(dz,w2.y,-.27,.27); col = mix(col, vec3(.028,.03,.032), gr*.9); float st = band(dz,w2.y,-.085,.085); col = mix(col, vec3(.62,.62,.6), st); gM = max(gM, st*.9); gR = mix(gR, .28, st); }
       // yağmur suyu ızgaraları
-      float dr = band(z,w2.y,-41.75,-41.35)+band(z,w2.y,-181.9,-181.5); col = mix(col, vec3(.05)+vec3(.13)*pulse(x,w2.x,.3,0.,.14), dr*.85); vec2 mh = vec2(mod(x+21.,56.)-28., z+44.); float mhd = min(length(mh), length(mh+vec2(9.,-136.))) ; col = mix(col, vec3(.13,.135,.14), clamp(.5-(mhd-.55)/w,0.,1.)*.85);
-      float pud = smoothstep(.55,.68,n1.r)*uWet; col *= 1.-uWet*.32; gR = mix(gR, .38, uWet*.8); gR = mix(gR, .06, pud); gB = (texture2D(uNoiseN, q/6.3).xy*2.-1.)*.05*(1.-pud); diffuseColor.rgb = col;`)
+      float dr = band(z,w2.y,-41.75,-41.35)+band(z,w2.y,-181.9,-181.5);  vec2 mh = vec2(mod(x+21.,56.)-28., z+44.); float mhd = min(length(mh), length(mh+vec2(9.,-136.))) ; col = mix(col, vec3(.13,.135,.14), clamp(.5-(mhd-.55)/w,0.,1.)*.85);
+      float pud = smoothstep(.55,.68,n1.r)*uWet; col *= 1.-uWet*.32; gR = mix(gR, .38, uWet*.8); gR = mix(gR, .06, pud); gB = vec2(0.); diffuseColor.rgb = col;`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = gR;').replace('#include <metalnessmap_fragment>', 'float metalnessFactor = gM;')
       .replace('#include <normal_fragment_maps>', 'normal = normalize(normal + mat3(viewMatrix)*vec3(-gB.x,0.,-gB.y));');
   };
@@ -175,7 +174,7 @@ function fillMesh(p) {
       float fh(vec3 a){ float t = clamp((uK*1.55-a.x)/.34, 0., 1.); t = t*t*(3.-2.*t); float lev = smoothstep(.55,.8,uK); float top = ${FILL_Y.toFixed(2)} + a.z*2.6*(1.-lev); return mix(-17., top, t) - a.y*(.55 + 1.9*smoothstep(.52,.68,uK)); }`)
       .replace('#include <beginnormal_vertex>', 'float h0 = fh(aS); vec3 objectNormal = vec3(0.,1.,0.);').replace('#include <begin_vertex>', 'vec3 transformed = vec3(position.x, h0, position.z); vP = transformed;');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vP; uniform float uWet;\n' + GLSL_LINES)
-      .replace('#include <color_fragment>', `vec4 n0 = texture2D(uNoise, vP.xz/8.), n1 = texture2D(uNoise, rot2(vP.xz)/37.); vec3 col = mix(${G('#E9DAAE')}, ${G('#D8C79A')}, n1.r); col *= .9+.2*n0.g; float tr = texture2D(uNoise, vec2(vP.x/70., vP.z/2.2)).r; col *= 1.-.16*smoothstep(.52,.7,tr); float wt = smoothstep(2.,.9,vP.y+(n1.r-.5)); col *= 1.-.32*wt; diffuseColor.rgb = col*(1.-uWet*.25);`)
+      .replace('#include <color_fragment>', `vec4 n0 = texture2D(uNoise, vP.xz/8.), n1 = texture2D(uNoise, rot2(vP.xz)/37.); vec3 col = mix(${G('#F6E2AC')}, ${G('#FFEFC4')}, smoothstep(.46,.54,n1.r)); col *= .97+.06*n0.g; float tr = texture2D(uNoise, vec2(vP.x/70., vP.z/2.2)).r; col *= 1.-.16*smoothstep(.52,.7,tr); float wt = smoothstep(2.,.9,vP.y+(n1.r-.5)); col *= 1.-.32*wt; diffuseColor.rgb = col*(1.-uWet*.25);`)
       .replace('#include <normal_fragment_begin>', 'vec3 fN = normalize(cross(dFdx(vP), dFdy(vP))); if (fN.y < 0.) fN = -fN; vec2 bb = texture2D(uNoiseN, vP.xz/8.).xy*2.-1.; vec3 normal = normalize(mat3(viewMatrix)*(mix(vec3(0.,1.,0.),fN,.6) + vec3(-bb.x,0.,-bb.y)*.4)); vec3 nonPerturbedNormal = normal;');
   };
   mat.customProgramCacheKey = () => 'landFill'; const m = new THREE.Mesh(g, mat); m.receiveShadow = true; m.name = 'dolgu' + p.id; m.userData.uK = uK; return m;

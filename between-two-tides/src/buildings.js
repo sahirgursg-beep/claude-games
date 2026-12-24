@@ -692,8 +692,8 @@ const ISIK_V = /* glsl */ `
 #include <logdepthbuf_pars_vertex>
 attribute vec2 aOff; attribute vec3 aAx; attribute vec4 aG; attribute vec3 aCol; varying vec4 vG; varying vec3 vC;
 void main(){ vG=aG; vC=aCol; vec4 mvPosition = modelViewMatrix*vec4(position,1.); float sc=length(modelViewMatrix[0].xyz);
-  if(aG.z>.5 && aG.z<2.5){ mvPosition.xyz += normalize(-mvPosition.xyz)*abs(aOff.x)*sc*.5; mvPosition.xy += aOff*sc; }
-  else if(aG.z>2.5 && aG.z<3.5){ vec3 ax=normalize((modelViewMatrix*vec4(aAx,0.)).xyz); mvPosition.xyz += normalize(cross(ax,mvPosition.xyz))*aOff.x*sc; }
+  if(aG.z>.5 && aG.z<2.5){ mvPosition.z += abs(aOff.x)*sc*.5; mvPosition.xy += aOff*sc; }
+  else if(aG.z>2.5 && aG.z<3.5){ vec3 ax=normalize((modelViewMatrix*vec4(aAx,0.)).xyz); mvPosition.xyz += normalize(cross(ax,vec3(0.,0.,-1.))+1e-5)*aOff.x*sc; }
   gl_Position = projectionMatrix*mvPosition;
   #include <logdepthbuf_vertex>
   #include <fog_vertex>

@@ -35,6 +35,8 @@ export const PADS = [{ x: 560, z: -480, r: 88, f: 60, y: 0 }, { x: -428, z: -330
 export const TUNNEL = { x0: -735, x1: -578 };             // batı burnundaki sahil yolu tüneli
 export const CORR_Y = 4.0;                                  // sahil yolu ve demiryolu düzlüğü kotu
 
+// Açıktaki adacıklar: [x, z, yarıçap, tepe]
+export const ISLETS = [[-255, 388, 46, 15], [-168, 470, 24, 6], [120, 640, 40, 13]];
 const out = { s: 0, cliff: 0, h: 0 };
 // Ham yükseklik (yavaş). out.s kıyıya uzaklık (+kara), out.cliff yalçınlık
 function raw(x, z, pads = true) {
@@ -75,6 +77,8 @@ function raw(x, z, pads = true) {
     if (k > 0) { h = lerp(h, CORR_Y - .15, k); if (k > .5) out.cliff *= 1 - k; }
   }
   if (pads) for (const p of PADS) { const d = Math.hypot(x - p.x, z - p.z); if (d < p.r + p.f) h = lerp(p.y, h, sstep(p.r, p.r + p.f, d)); }
+  // açıktaki adacıklar
+  for (const [ix, iz, ir, ih] of ISLETS) { const dx = x - ix, dz = z - iz; if (Math.abs(dx) > ir * 2.6 || Math.abs(dz) > ir * 2.6) continue; const d = Math.hypot(dx, dz) + noise2(x / 13 + ix, z / 13) * ir * .22, q = ir - d, hi = q > 0 ? Math.min(3.4, q * .42) + ih * sstep(ir * .30, ir * .95, q) : lerp(0, -30, 1 - Math.exp(q / (ir * .55))); if (hi > h) { h = hi; out.s = Math.max(out.s, q); out.cliff = 0; } }
   // dünya kenarı denize iner (kesik kenar görünmez)
   const ed = Math.max(Math.abs(x) - 4700, -z - 5000, z - 3300); if (ed > -500) h = lerp(h, -30, sstep(-500, 400, ed));
   out.h = h; return h;
@@ -148,46 +152,36 @@ function terrainMaterial(mask) {
         { float ax = q.x; bool in1 = ax > -606. && ax < -571., in2 = ax > -742. && ax < -708., in3 = ax < -1493. && ax > -1522., in4 = ax > 1692. && ax < 1724.; if (abs(q.y+252.) < 10.5 && hgt < 13.2 && hgt > 3.95 && (in1||in2||in3||in4)) discard; if (abs(q.y+208.) < 7.6 && hgt < 13.2 && hgt > 3.95 && in4) discard; }
         vec4 n0 = texture2D(uNoise, q/9.), n1 = texture2D(uNoise, qr/47.), n2 = texture2D(uNoise, q/263.), n3 = texture2D(uNoise, qr/1310.);
         float sl = 1. - vNw.y; vec2 b0 = texture2D(uNoiseN, q/9.).xy*2.-1., b1 = texture2D(uNoiseN, qr/47.).xy*2.-1.; b1 = vec2(b1.x*.8+b1.y*.6, -b1.x*.6+b1.y*.8);
-        // çim: taze ve koyu yeşil, yer yer kuru
-        float t1 = smoothstep(.3,.7, n1.r*.55+n2.a*.45), t2 = smoothstep(.45,.75, n2.r*.6+n1.a*.4);
-        vec3 grass = mix(${G('#6C9152')}, ${G('#92AB69')}, t1); grass = mix(grass, ${G('#BDBE86')}, t2*.6); grass *= .82 + .36*n0.g;
-        float maq = smoothstep(.56,.74, n0.b*.62 + n1.r*.55)*smoothstep(.35,.6,n2.g*.3+n3.a*.8); grass = mix(grass, ${G('#4F7844')}*(.75+.5*n0.g), maq*.8);
-        // tarla ve teraslar: döndürülmüş parseller, aralarında çit çizgisi
+        // Boyalı zemin: düz renk lekeleri, sınırları fırça gibi hafif dalgalı
+        float br = (n0.r-.5)*.16 + (n0.g-.5)*.10; float t1 = smoothstep(.44,.56, n1.r*.5+n2.a*.5 + br*.45), t2 = smoothstep(.53,.61, n2.r*.75+n1.a*.25 + br*.45), t3 = smoothstep(.62,.68, n1.a + br*.5);
+        vec3 grass = mix(${G('#7DB546')}, ${G('#98C855')}, t1); grass = mix(grass, ${G('#C3DA68')}, t2*.7); grass = mix(grass, ${G('#69A843')}, t3*.6);
+        vec2 tc = floor(q/1.9), tf = fract(q/1.9)-.5; float th = h21(tc), fwq = fwidth(q.x)+fwidth(q.y); float tuft = smoothstep(.17,.10, length((tf-(vec2(h21(tc+2.),h21(tc+5.))-.5)*.6)*vec2(1.,1.)))*(1.-smoothstep(.35,.9,fwq)); grass = mix(grass, grass*vec3(.72,.84,.66), tuft*step(.80,th)); vec3 flw = h21(tc+8.) < .4 ? ${G('#FFE27A')} : h21(tc+8.) < .7 ? ${G('#FFFFFF')} : ${G('#C68AE0')}; grass = mix(grass, flw, tuft*step(th,.16)*smoothstep(.5,.6,n1.r+br));
+        // tarlalar: lavanta, ayçiçeği, portakal bahçesi, yeşil ekin, biçilmiş saman
         vec2 fc = rot2(q + 26.*(n3.ra-.5)*2.)/vec2(74., 52.); vec2 fi = floor(fc), ff = fract(fc); float fh = h21(fi);
-        vec3 fcol = fh < .28 ? ${G('#9DB76B')} : fh < .46 ? ${G('#CFC58C')} : fh < .72 ? ${G('#83A65C')} : fh < .88 ? ${G('#B5C183')} : ${G('#B3B48C')};
-        float rowsW = fwidth(ff.x)*24.; float rows = fh > .3 ? (pulse(ff.x*24., rowsW, 1., 0., .45)-.45)*.22 : 0.; fcol *= 1. + rows; fcol *= .9 + .2*n0.g;
-        vec2 fe = min(ff, 1.-ff)*vec2(74.,52.); float hedge = 1.-smoothstep(1.2, 2.6, min(fe.x, fe.y) + (n1.g-.5)*2.); fcol = mix(fcol, ${G('#5B8443')}, hedge*.85);
-        vec3 col = mix(grass, fcol, vW.b*smoothstep(.36,.5, n2.r+.12*(n3.a-.5)+.06));
-        // eğimli yamaçta taş teras duvarları
-        float ter = hgt/3.4 + (n3.r-.5)*3., tw = fwidth(ter); float wall = pulse(ter, tw, 1., 0., min(.2,.23*sqrt(max(0.,2.*sl))))*smoothstep(.02,.06,sl)*(1.-smoothstep(.12,.2,sl))*smoothstep(6.,14.,hgt)*(1.-smoothstep(95.,140.,hgt))*(1.-smoothstep(.1,.4,vW.g))*smoothstep(.5,.62,n3.a);
-        col = mix(col, ${G('#CFC9B6')}*(.7+.5*n0.g), wall*.62*smoothstep(.36,.5,n1.a));
-        // orman örtüsü: taç kabartısı
-        vec4 can = texture2D(uNoise, q/84.), can2 = texture2D(uNoise, qr/127.); float crown = max(can.b, can2.b*.9);
-        float fo = smoothstep(.32,.62, vW.g + (n1.r-.5)*.7 + (crown-.5)*.25);
-        vec3 fcl = mix(${G('#2E5636')}, ${G('#5A8248')}, crown*.75 + .25*n1.a); fcl = mix(fcl, ${G('#67875F')}, smoothstep(.5,.75,n2.a)*.5); fcl *= .55 + .62*crown;
-        col = mix(col, fcl, fo);
-        // kaya: açık kireçtaşı, yatay tabaka çizgileri
-        float sw = abs(vNw.x)/(abs(vNw.x)+abs(vNw.z)+.001); vec2 cu = mix(vec2(q.x,hgt), vec2(q.y,hgt), smoothstep(.35,.65,sw)); float steep = smoothstep(.18,.4,sl);
-        vec4 c0 = mix(n0, texture2D(uNoise, cu/vec2(13.,9.)), steep), c1 = mix(n1, texture2D(uNoise, cu/vec2(70.,34.)), steep); float strat = texture2D(uNoise, vec2((cu.x+cu.y*.4)/190., hgt/13. + c1.r*.25)).r;
-        vec3 rk = mix(${G('#A3A093')}, ${G('#DDD6C2')}, smoothstep(.22,.78, strat*.55+c1.a*.45)); rk *= .66 + .62*c0.r; rk *= 1. - .35*smoothstep(.6,.85,c0.b)*steep; rk = mix(rk, ${G('#7F965C')}, smoothstep(.5,.66,c1.r+c0.g*.12)*.65*(1.-smoothstep(.3,.5,sl)));
-        float ro = smoothstep(.42,.6, vW.r + (n1.r-.5)*.9 + (n0.a-.5)*.7 + (n0.b-.4)*.25); col = mix(col, rk, ro);
+        vec3 fcol = fh < .17 ? ${G('#9A73C9')} : fh < .36 ? ${G('#F6C53C')} : fh < .56 ? ${G('#7FBF4B')} : fh < .72 ? ${G('#E8D27A')} : fh < .86 ? ${G('#A8CE5A')} : ${G('#E89A54')};
+        float rowsW = fwidth(ff.x)*17.; float rows = pulse(ff.x*17., rowsW, 1., 0., .46); fcol = mix(fcol, fcol*(fh < .36 ? vec3(.62,.66,.60) : vec3(.80,.86,.74)), rows*(1.-smoothstep(.5,1.6,rowsW))); fcol *= .97+.06*n0.g;
+        vec2 fe = min(ff, 1.-ff)*vec2(74.,52.); float hedge = 1.-smoothstep(1.5, 2.1, min(fe.x, fe.y) + (n1.g-.5)*1.6); fcol = mix(fcol, ${G('#4E8A3C')}, hedge);
+        vec3 col = mix(grass, fcol, vW.b*smoothstep(.44,.47, n2.r+.12*(n3.a-.5)+.06));
+        // yamaç basamakları: tepeler yumuşak kat kat boyanır
+        float ter = hgt/7. + (n3.r-.5)*2.4 + (n1.r-.5)*.35, tq = fract(ter); col *= 1. + (smoothstep(.0,.06,tq)*smoothstep(.34,.10,tq)*.16 - smoothstep(.86,.98,tq)*.13)*smoothstep(.03,.10,sl)*smoothstep(6.,14.,hgt);
+        // orman örtüsü
+        vec4 can = texture2D(uNoise, q/84.); float fo = smoothstep(.44,.50, vW.g + (n1.r-.5)*.6 + br); vec3 fcl = mix(${G('#3F7F3C')}, ${G('#5C9E44')}, smoothstep(.45,.52,can.b)); fcl = mix(fcl, ${G('#2F6B3C')}, smoothstep(.60,.64,n1.a+br)); col = mix(col, fcl, fo);
+        // kaya: açık, iri, tabakalı
+        float sw = abs(vNw.x)/(abs(vNw.x)+abs(vNw.z)+.001); vec2 cu = mix(vec2(q.x,hgt), vec2(q.y,hgt), smoothstep(.35,.65,sw)); float strat = fract(hgt/4.6 + (texture2D(uNoise, vec2((cu.x+cu.y*.4)/120., .3)).r-.5)*2.2 + (n1.r-.5)*.5); float crk = texture2D(uNoise, cu/vec2(26.,44.)).b;
+        vec3 rk = mix(${G('#CDBFA8')}, ${G('#EFE4CC')}, smoothstep(.42,.50,strat)); rk = mix(rk, ${G('#A997A0')}, smoothstep(.93,1.,strat)*.8 + smoothstep(.70,.78,crk)*.35); rk = mix(rk, grass, smoothstep(.55,.60,n1.r+br)*(1.-smoothstep(.3,.42,sl)));
+        float ro = smoothstep(.48,.55, vW.r + (n1.r-.5)*.8 + br*2.); col = mix(col, rk, ro);
         // kumsal
-        float be = smoothstep(.3,.6, vW.a + (n1.r-.5)*.5); vec3 sand = mix(${G('#E9DBB0')}, ${G('#D9C99C')}, n1.r*.7+n0.g*.3); sand *= .93+.14*n0.g; float peb = smoothstep(.62,.8,n1.b*.6+n0.b*.4); sand = mix(sand, ${G('#BDB9AA')}*(.8+.4*n0.r), peb*.45);
-        col = mix(col, sand, be*(1.-ro*.9));
-        // su altı: kum + deniz çayırı
-        float uw = smoothstep(.1,-1.2,hgt); vec3 bed = mix(${G('#E3D6AE')}, ${G('#C9C39E')}, n1.r); float weed = smoothstep(.5,.62,n2.a*.6+n1.r*.4)*smoothstep(-2.,-5.,hgt); bed = mix(bed, ${G('#6F8A66')}, weed*.65); bed = mix(bed, ${G('#8E9A8C')}, ro*.7); col = mix(col, bed, uw);
-        // ıslak kum bandı
-        float wetb = smoothstep(2.1, 1.1, hgt + (n1.r-.5)*.9)*(1.-uw*.5); col *= 1. - .34*wetb; gRough = mix(.96, .5, wetb);
-        gBump = b0*(.10 + .30*ro) + b1*(.10 + .5*ro); vec2 cb = texture2D(uNoiseN, q/84.).zw*2.-1.; gBump = mix(gBump, cb*1.1 + b0*.35, fo); gBump *= 1. - .7*be*(1.-ro);
+        float be = smoothstep(.44,.50, vW.a + (n1.r-.5)*.4 + br); vec3 sand = mix(${G('#F6E2AC')}, ${G('#FFEFC4')}, smoothstep(.46,.54,n1.r+br)); sand *= .97+.06*n0.g; col = mix(col, sand, be*(1.-ro*.9)); col = mix(col, ${G('#CDBB79')}, smoothstep(.36,.44,vW.a+(n1.r-.5)*.4+br)*(1.-be)*(1.-ro)*.45);
+        float uw = smoothstep(.1,-1.2,hgt); vec3 bed = mix(${G('#F0DFA8')}, ${G('#D8CC9A')}, n1.r); col = mix(col, bed, uw);
+        float wetb = smoothstep(1.75, 1.6, hgt + (n1.r-.5)*.9)*(1.-uw*.5); col *= mix(vec3(1.), vec3(.80,.74,.68), wetb); gRough = .95; gBump = vec2(0.);
         // şehir dokusu
         gGlow = vec3(0.); vec2 mu = vec2((q.x-(${MASK.x0.toFixed(1)}))/${(MASK.x1 - MASK.x0).toFixed(1)}, (q.y-(${MASK.z0.toFixed(1)}))/${(MASK.z1 - MASK.z0).toFixed(1)});
         if (mu.x > 0. && mu.x < 1. && mu.y > 0. && mu.y < 1.) {
           vec4 mk = texture2D(uMask, mu); float fwm = clamp(fwidth(mu.x)*${MASK.w.toFixed(1)}*.5, .16, .5);
           float gar = smoothstep(.02,.22, mk.g), pav = smoothstep(.55,.8, mk.g), road = smoothstep(.5-fwm, .5+fwm, mk.r);
-          vec3 lawn = mix(${G('#7FA650')}, ${G('#A3BC74')}, n1.r); lawn = mix(lawn, ${G('#CFC9AE')}, smoothstep(.5,.72,n1.a)*.55); lawn *= .86+.28*n0.g;
-          vec3 pv = mix(${G('#BDB7A8')}, ${G('#CFC9BA')}, n1.r); float jw = fwidth(q.x)+fwidth(q.y); pv *= 1. - .13*max(pulse(q.x, jw, 2.4, 0., .1), pulse(q.y, jw, 2.4, 0., .1)) ; pv *= .92+.16*n0.g; pv = mix(pv, lawn, smoothstep(.55,.61,n1.a*.8+n0.r*.2)*(1.-smoothstep(.76,.86,mk.g))*.9);
-          vec3 asp = mix(${G('#777B7C')}, ${G('#8D8F8D')}, n1.r)*(.9+.2*n0.g);
-          col = mix(col, lawn, gar*(1.-pav)); col = mix(col, pv, pav); col = mix(col, asp, road); gBump *= 1. - .85*max(gar*.6, max(pav, road)); gRough = mix(gRough, .88, max(pav, road));
+          vec3 lawn = grass; vec3 pv = mix(${G('#EAD9BC')}, ${G('#F5E8CF')}, smoothstep(.46,.54,n1.r+br)); float jw = fwidth(q.x)+fwidth(q.y); pv *= 1. - .12*max(pulse(q.x, jw, 3.2, 0., .16), pulse(q.y, jw, 3.2, 0., .16)); pv = mix(pv, lawn, smoothstep(.58,.61,n1.a*.8+n0.r*.2)*(1.-smoothstep(.76,.86,mk.g))*.95);
+          vec3 asp = ${G('#7C7A88')}*(.97+.06*n0.g);
+          col = mix(col, lawn, gar*(1.-pav)); col = mix(col, pv, pav); col = mix(col, asp, road); col = mix(col, ${G('#FBF1DC')}, smoothstep(.5-fwm-.22,.5-fwm-.10,mk.r)*(1.-smoothstep(.5-fwm*1.2,.5,mk.r))*.75*max(pav,gar));
           gGlow = vec3(1.,.72,.38)*mk.b*mk.b*uNight*.9*(col*1.6+.05);
         }
         col *= 1. - uWet*.3; gRough = mix(gRough, gRough*.6, uWet); diffuseColor.rgb = col;`)

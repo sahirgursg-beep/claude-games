@@ -63,7 +63,7 @@ const FRAG = /* glsl */`
   float wu = fwidth(u), wv = fwidth(v); vec3 P = vLw; float side = 1.-abs(vNw.y); vec2 pw = mix(P.xz, vec2(P.x+P.z, P.y), side);
   vec4 n0 = texture2D(uNoise, pw/7.), n1 = texture2D(uNoise, pw/43.);
   float lit = smoothstep(.15,.7,uNight);
-  if (kd == 0) { col *= .9 + .2*n1.r; col *= .96+.08*n0.g; }
+  if (kd == 0) { col *= .97 + .06*n1.r; }
   else if (kd == 1 || kd == 2 || kd == 5 || kd == 7) {
     // delikli cepheler
     float bay = kd==1 ? 3.1 : kd==2 ? 3.5 : kd==5 ? 1.6 : 4.6, fl = kd==1 ? 3. : kd==2 ? 3.1 : kd==5 ? 3.7 : 4.2;
@@ -76,8 +76,8 @@ const FRAG = /* glsl */`
     float above = smoothstep(-.02,.02,v)*ex; wv = max(wv, .001);
     float gx = pulse(u,wu,bay,wx.x,wx.y), gy = pulse(v,wv,fl,wy.x,wy.y), glass = gx*gy*above;
     float fx = pulse(u,wu,bay,wx.x-.12,wx.y+.12), fy = pulse(v,wv,fl,wy.x-.12,wy.y+.12), fr = max(0., fx*fy*above-glass);
-    col *= .93 + .12*n1.r; col *= mix(.74, 1., smoothstep(-.3, 2.6, v)); col *= 1. - .10*smoothstep(.55,.8,texture2D(uNoise, vec2(pw.x/3., pw.y/40.)).r);
-    if (kd==1) { float sx = pulse(u,wu,bay,wx.x-.62,wx.x-.14)+pulse(u,wu,bay,wx.y+.14,wx.y+.62); vec3 sc = hs < .3 ? ${G('#3E7C9C')} : hs < .55 ? ${G('#4B8A63')} : hs < .75 ? ${G('#7FA3A8')} : ${G('#F1E7D3')};
+    col *= .98 + .04*n1.r; col *= mix(vec3(.80,.74,.84), vec3(1.), smoothstep(-.3, 3.2, v));
+    if (kd==1) { float sx = pulse(u,wu,bay,wx.x-.62,wx.x-.14)+pulse(u,wu,bay,wx.y+.14,wx.y+.62); vec3 sc = hs < .3 ? ${G('#2E9C9A')} : hs < .55 ? ${G('#3FA05A')} : hs < .75 ? ${G('#7A4FB5')} : ${G('#FFFFFF')};
       col = mix(col, sc*(.85+.3*pulse(v,wv,.16,0.,.09)), min(1.,sx)*pulse(v,wv,fl,.95,2.35)*above*step(.02,hs)*(fj<.5&&hc>.8?0.:1.)); }
     if (kd==2) { float sl2 = pulse(v,wv,fl,0.,.2); col = mix(col, col*1.12, sl2); col *= 1.-.16*pulse(v,wv,fl,fl-.18,fl); }
     if (kd==5) { col *= 1.-.12*pulse(v,wv,fl,2.95,3.1); }
@@ -100,7 +100,7 @@ const FRAG = /* glsl */`
   }
   else if (kd == 4) {
     // kiremit çatı
-    float rib = pulse(u,wu,.42,0.,.2), row = pulse(v,wv,.55,0.,.1); vec4 nt = texture2D(uNoise, vec2(u,v)/11.+sd*.37); float hs4 = fract(sd*7.13); col = mix(col, hs4 < .33 ? ${G('#B98468')} : hs4 < .66 ? ${G('#C98A66')} : ${G('#AE6249')}, .45); col *= .82+.3*fract(sd*3.7); col *= .80 + .30*nt.r + .12*n0.g; col = mix(col, col*vec3(1.12,1.05,.92), smoothstep(.5,.7,nt.a)); col *= 1.-.24*rib-.16*row; gR = .82;
+    float rib = pulse(u,wu,.42,0.,.2), row = pulse(v,wv,.55,0.,.1); vec4 nt = texture2D(uNoise, vec2(u,v)/11.+sd*.37); float hs4 = fract(sd*7.13); col = mix(col, hs4 < .33 ? ${G('#F08A4B')} : hs4 < .66 ? ${G('#E8623A')} : ${G('#D9503A')}, .6); col *= .94+.12*fract(sd*3.7); col *= .93 + .10*nt.r + .04*n0.g; col = mix(col, col*vec3(1.12,1.05,.92), smoothstep(.5,.7,nt.a)); col *= 1.-.24*rib-.16*row; gR = .82;
   }
   else if (kd == 6) { gE = col*sd*lit; col = mix(col, vec3(.85), .4); gR = .3; }
   else if (kd == 8) { float seam = pulse(u,wu,1.4,0.,.1); col *= .88+.24*n1.r; col *= 1.-.18*seam; gR = .48; gM = .35; }
@@ -113,9 +113,9 @@ const FRAG = /* glsl */`
   }
   else if (kd == 11) { col *= .8+.4*n0.r; gR = .68; }
   else if (kd == 12) { col *= .85+.3*n1.r; gR = .36; gM = .8; }
-  else if (kd == 13) { col *= .84+.3*n1.a; col *= .94+.12*n0.g; col = mix(col, col*.8, smoothstep(.55,.72,n1.r)*.6); gR = .92; }
+  else if (kd == 13) { col *= .96+.08*n1.a; gR = .92; }
   else if (kd == 14) {
-    vec4 r0 = texture2D(uNoise, pw/3.7); col *= .62 + .5*n0.r + .35*r0.a; float f = P.y + (n0.r-.5)*1.; col = mix(col, ${G('#6E7566')}, smoothstep(1.7,.8,f)*.7); col = mix(col, ${G('#3F4B3C')}, smoothstep(.7,-.4,f)*.8); gR = mix(.92,.5,smoothstep(1.4,.4,f)); vec2 bb = texture2D(uNoiseN, pw/7.).xy*2.-1.; gB = vec3(bb.x, bb.y*side, bb.y*(1.-side))*.55;
+    vec4 r0 = texture2D(uNoise, pw/3.7); col *= vec3(1.18,1.06,.96)*(.92 + .12*step(.5,n0.r)); float f = P.y + (n0.r-.5)*1.; col = mix(col, ${G('#6E7566')}, smoothstep(1.7,.8,f)*.7); col = mix(col, ${G('#3F4B3C')}, smoothstep(.7,-.4,f)*.8); gR = mix(.92,.5,smoothstep(1.4,.4,f)); vec2 bb = texture2D(uNoiseN, pw/7.).xy*2.-1.; gB = vec3(bb.x, bb.y*side, bb.y*(1.-side))*.14;
   }
   else if (kd == 15) { float pl = pulse(u,wu,.24,0.,.03); col *= .75+.4*n0.r; col *= 1.-.45*pl; gR = .86; }
   else if (kd == 16) {

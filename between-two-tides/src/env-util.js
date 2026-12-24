@@ -1,5 +1,5 @@
 // Ortam modülünün ortak araçları: tam ekran geçişi, döşenebilir gürültü dokusu,
-// three.js'in sis ve gölge parçalarına yama (yön renkli + alçak sis, gürültüsüz yumuşak gölge).
+// saha projektörlerinin ışık haritası, gürültüsüz yumuşak gölge süzgeci.
 import * as THREE from 'three';
 
 // ---------- Tam ekran geçişi ----------
@@ -47,18 +47,11 @@ void main(){
 export function bakeNoise(renderer, size = 512) {
   const rt = new THREE.WebGLRenderTarget(size, size, { generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, depthBuffer: false });
   rt.texture.anisotropy = Math.min(4, renderer.capabilities.getMaxAnisotropy());
-  const m = fsMaterial(NOISE_FRAG, {}); drawPass(renderer, m, rt); renderer.setRenderTarget(null); m.dispose();
-  return rt;
+  const m = fsMaterial(NOISE_FRAG, {}); drawPass(renderer, m, rt); const px = new Uint8Array(size * size * 4); renderer.readRenderTargetPixels(rt, 0, 0, size, size, px); renderer.setRenderTarget(null); m.dispose(); rt.dispose();
+  const t = new THREE.DataTexture(px, size, size); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.generateMipmaps = true; t.anisotropy = 4; t.needsUpdate = true; return { texture: t };
 }
 
-// ---------- Sis ve gölge yaması ----------
-// Bütün yerleşik malzemeler bu iki diziyi AYNI referansla paylaşır (cloneUniforms düz tipli diziyi kopyalamaz).
-// Yamayı görmeyen bir ShaderMaterial'de değerler sıfır kalır ve bildiğimiz üstel sis çalışır.
-export const FOG = {
-  A: new Float32Array(4),   // x: alçak sis yoğunluğu, y: 1/yükseklik, z: deniz kotu, w: zaman + 1 (0 = yama kapalı)
-  B: new Float32Array(4),   // rgb: güneş tarafındaki ufuk rengi
-  D: new Float32Array(2),   // güneşin yatay yönü
-};
+// ---------- Saha ışığı ve gölge ----------
 // Saha aydınlatması: gerçek nokta ışık yerine kuşbakışı bir ışık haritası. Direkler buraya işlenir,
 // bütün ışıklı malzemeler tek okumayla sıcak projektör ışığını alır (telefonda da ucuz).
 export const YARD = { rect: { x: -480, z: -300, w: 960, h: 400 }, nx: 480, nz: 200, P: new Float32Array(4), R: new Float32Array(4), tex: null, max: 4 };
@@ -71,20 +64,6 @@ vec3 envYard(vec3 w, vec3 n){
   vec2 uv = (w.xz + n.xz*9. - uEnvYardR.xy)*uEnvYardR.zw; vec2 e = abs(uv - .5); float k = smoothstep(.5, .46, max(e.x, e.y)); if (k <= 0.) return vec3(0.);
   vec3 c = texture2D(uEnvYard, uv).rgb; float h = w.y - uEnvYardP.y;
   return c*c*uEnvYardP.x*k*(.42 + .58*max(n.y, 0.) - .34*max(-n.y, 0.))*smoothstep(uEnvYardP.z*1.25, uEnvYardP.z*.72, h)*(1. + .35*clamp(h/uEnvYardP.z, 0., .8)); }`;
-// Deniz ile aynı sis: GLSL işlevi olarak da dışarı verilir
-export const FOG_GLSL = /* glsl */`
-float envFogAmount(vec3 ray, vec3 cam, float dens, vec4 A){
-  float d = length(ray), y0 = max(cam.y - A.z, 0.), k = max(A.y, 1e-4), dy = ray.y;
-  vec2 wp = (ray.xz + cam.xz)*.0021; float bank = 1. + .38*sin(wp.x*1.7 + A.w*.11 + 1.3*sin(wp.y*1.3 - A.w*.07))*sin(wp.y*2.1 - A.w*.09 + wp.x*.6);   // sürüklenen kümeler
-  float od = dens*dens*d*d;                                                   // genel pus (üstel kare)
-  float y1 = max(y0 + dy, 0.), kd = (y1 - y0)*k;
-  float ig = abs(kd) < 1e-3 ? exp(-y0*k) : (exp(-y0*k) - exp(-y1*k))/kd;       // alçak sis: yükseklikle seyrelir
-  return 1. - exp(-od - A.x*d*ig*bank);
-}
-vec3 envFogColor(vec3 ray, vec3 hor, vec3 sunHor, vec2 sunAz){
-  float a = .5+.5*dot(ray.xz, sunAz)/max(length(ray.xz), 1e-3); return mix(hor, sunHor, a*a*a);
-}`;
-
 // Direk listesinden ışık haritasını yeniden çizer (yalnız liste değişince çağrılır)
 export function drawYard(lamps) {
   const { nx, nz, rect, tex, max } = YARD, d = tex.image.data, acc = (YARD.acc ??= new Float32Array(nx * nz * 3)); acc.fill(0); const sx = rect.w / nx, sz = rect.h / nz;
@@ -99,53 +78,7 @@ export function drawYard(lamps) {
   tex.needsUpdate = true;
 }
 
-let patched = false;
-export function patchChunks(low) {
-  if (patched) return; patched = true;
-  const C = THREE.ShaderChunk;
-  C.fog_pars_vertex = '#ifdef USE_FOG\n varying float vFogDepth; varying vec3 vFogRay;\n#endif';
-  C.fog_vertex = '#ifdef USE_FOG\n vFogDepth = -mvPosition.z; vFogRay = mvPosition.xyz * mat3(viewMatrix);\n#endif';
-  C.fog_pars_fragment = `#ifdef USE_FOG
-    uniform vec3 fogColor; varying float vFogDepth; varying vec3 vFogRay;
-    #ifdef FOG_EXP2
-      uniform float fogDensity;
-    #else
-      uniform float fogNear; uniform float fogFar;
-    #endif
-    uniform vec4 uEnvFogA; uniform vec4 uEnvFogB; uniform vec2 uEnvFogD;
-    ${FOG_GLSL}
-  #endif`;
-  C.fog_fragment = `#ifdef USE_FOG
-    #ifdef FOG_EXP2
-      float fogFactor = 1.0 - exp( - fogDensity * fogDensity * vFogDepth * vFogDepth );
-      vec3 fogCol = fogColor;
-      if ( uEnvFogA.w > .5 ) { fogFactor = envFogAmount( vFogRay, cameraPosition, fogDensity, uEnvFogA ); fogCol = envFogColor( vFogRay, fogColor, uEnvFogB.rgb, uEnvFogD ); }
-    #else
-      float fogFactor = smoothstep( fogNear, fogFar, vFogDepth ); vec3 fogCol = fogColor;
-    #endif
-    gl_FragColor.rgb = mix( gl_FragColor.rgb, fogCol, fogFactor );
-  #endif`;
-  const add = (u) => { u.uEnvFogA = { value: FOG.A }; u.uEnvFogB = { value: FOG.B }; u.uEnvFogD = { value: FOG.D }; };
-  for (const k in THREE.ShaderLib) if (THREE.ShaderLib[k].uniforms?.fogColor) add(THREE.ShaderLib[k].uniforms);
-  add(THREE.UniformsLib.fog);
-
-  // Projektör ışığı dolaylı ışığa eklenir (sis yaması dünya konumunu zaten taşıyor)
-  C.lights_fragment_maps += `
-  #if defined( RE_IndirectDiffuse ) && defined( USE_FOG ) && ( defined( STANDARD ) || defined( LAMBERT ) || defined( PHONG ) )
-    if ( uEnvYardP.x > .001 ) irradiance += envYard( cameraPosition + vFogRay, normalize( geometryNormal * mat3( viewMatrix ) ) );
-  #endif`;
-  C.fog_pars_fragment += `\n#if defined( USE_FOG ) && ( defined( STANDARD ) || defined( LAMBERT ) || defined( PHONG ) )\n${YARD_GLSL}\n#endif`;
-  for (const k of ['standard', 'physical', 'lambert', 'phong']) { const u = THREE.ShaderLib[k].uniforms; u.uEnvYard = { value: YARD.tex }; u.uEnvYardP = { value: YARD.P }; u.uEnvYardR = { value: YARD.R }; }
-
-  // Gölge: rastgele örnekleme yerine donanım süzgeçli çadır çekirdeği (5x5, 9 okuma). Titreşim ve kum yok.
-  // Harita kenarında gölge yumuşakça söner; odak dışındaki uzak yerler kesik görünmez.
-  const s = C.shadowmap_pars_fragment, i0 = s.indexOf('float getShadow( sampler2DShadow'), i1 = s.indexOf('#elif defined( SHADOWMAP_TYPE_VSM )');
-  if (i0 > 0 && i1 > i0) C.shadowmap_pars_fragment = s.slice(0, i0) + SHADOW_GLSL(low) + `
-    float getShadow( sampler2DShadow shadowMap, vec2 shadowMapSize, float shadowIntensity, float shadowBias, float shadowRadius, vec4 shadowCoord ) {
-      return mix( 1.0, envShadow( shadowMap, shadowMapSize, shadowCoord.xyz / shadowCoord.w + vec3( 0., 0., shadowBias ) ), shadowIntensity );
-    }
-  ` + s.slice(i1);
-}
+// Gölge: donanım süzgeçli çadır çekirdeği (5x5, 9 okuma); harita kenarında yumuşakça söner
 export const SHADOW_GLSL = (low) => /* glsl */`
 float envShadow( sampler2DShadow m, vec2 size, vec3 c ) {
   vec2 e = abs( c.xy - .5 ); float edge = max( e.x, e.y );
