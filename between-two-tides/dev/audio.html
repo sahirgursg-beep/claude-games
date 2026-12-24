@@ -1,0 +1,47 @@
+<!DOCTYPE html><html lang="tr"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Ses masası · Between Two Tides</title>
+<style>
+  * { box-sizing: border-box; margin: 0 }
+  body { font: 14px/1.4 system-ui, sans-serif; background: #CFCBC0; color: #14212A; padding: 20px; }
+  main { max-width: 1120px; margin: auto; display: grid; grid-template-columns: 1fr 320px; gap: 16px; align-items: start }
+  @media (max-width: 860px) { main { grid-template-columns: 1fr } }
+  h1 { font-size: 20px; grid-column: 1 / -1 } h2 { font-size: 13px; margin: 14px 0 6px }
+  section { background: #F4F3EE; border-radius: 10px; padding: 14px 16px }
+  button { font: inherit; border: 0; border-radius: 6px; padding: 9px 12px; margin: 0 6px 6px 0; background: #17365C; color: #fff; cursor: pointer } button:active { transform: translateY(1px) }
+  .o { background: #F0781E } .y { background: #F4B619; color: #14212A } .m { background: #6C3FA6 } .g { background: #2C9A57 } .r { background: #D8362F } .t { background: #149AA0 }
+  label { display: grid; grid-template-columns: 92px 1fr 38px; gap: 8px; align-items: center; margin: 5px 0 } input[type=range] { width: 100%; accent-color: #F0781E }
+  output { font-variant-numeric: tabular-nums; text-align: right } canvas { width: 100%; height: 90px; background: #14212A; border-radius: 6px; display: block; margin-top: 10px } #info { white-space: pre-line; margin-top: 8px; min-height: 4.2em }
+</style>
+<main><h1>Ses masası</h1>
+<section id="sounds"></section>
+<section><button class="o" id="start">Sesi aç</button><button id="mute">Sustur</button><button id="hold">Beklet</button>
+  <h2>Karışım</h2><div id="mix"></div><h2>Liman</h2><div id="env"></div><h2>Efekt</h2><div id="fx"></div><canvas id="scope" width="576" height="180"></canvas><div id="info">Ses kapalı. Bir düğmeye basınca açılır.</div></section></main>
+<script type="module">
+import { createAudio, coinRate, SOUND_NAMES } from '../src/audio.js';
+const audio = window.AUDIO = createAudio({ quick: true }), $ = (id) => document.getElementById(id);
+const env = { night: 0, activity: 0.5, wind: 0.2, storm: 0, rain: 0, zoom: 0.7, tide: 0, shipNear: 0, level: 4 }, mix = audio.getVolume(), fx = { pan: 0, vol: 1, rate: 1 };
+const GROUPS = [['Gemi', 't', /^horn|^tug|bell|dredge/], ['Vinç ve konteyner', 'o', /^lock|^land|trolley|hoist|perfect|miss/], ['Kara', '', /truck|train|coupling|build|upgrade/], ['Kazanç ve ilerleme', 'g', /coin|contract|unlock|level_up/], ['Arayüz', 'm', /^ui_/], ['Hava ve çevre', 'r', /./]];
+const left = new Set(SOUND_NAMES);
+for (const [title, cls, re] of GROUPS) {
+  const h = document.createElement('h2'); h.textContent = title; $('sounds').append(h);
+  for (const n of [...left].filter((x) => re.test(x))) { left.delete(n); const b = document.createElement('button'); b.className = cls; b.textContent = n; b.onclick = () => { audio.unlock(); audio.play(n, { ...fx, rate: n === 'coin' && fx.rate === 1 ? undefined : fx.rate }); }; $('sounds').append(b); }
+}
+const extra = (t, f) => { const b = document.createElement('button'); b.className = 'y'; b.textContent = t; b.onclick = () => { audio.unlock(); f(); }; $('sounds').append(b); };
+$('sounds').append(Object.assign(document.createElement('h2'), { textContent: 'Denemeler' }));
+extra('Kazanç zinciri (10)', () => { for (let i = 0; i < 10; i++) setTimeout(() => audio.play('coin', { rate: coinRate(Math.min(i, 8)) }), i * 260); });
+extra('Vinç çevrimi', () => { const t = audio.loop('trolley', { vol: 0.01 }), h = audio.loop('hoist', { vol: 0.01 }); t.set({ vol: 1, rate: 1.1 }); setTimeout(() => t.set({ rate: 0.6, vol: 0.4 }), 1600); setTimeout(() => { t.stop(); h.set({ vol: 1, rate: 1 }); }, 2100); setTimeout(() => { h.stop(); audio.play('land'); }, 4200); setTimeout(() => { audio.play('lock'); audio.play('perfect'); }, 4500); });
+extra('Yoğun an', () => { for (let i = 0; i < 40; i++) setTimeout(() => audio.play(['lock', 'land', 'coin', 'truck', 'trolley', 'horn_mid'][Math.random() * 6 | 0], { pan: Math.random() * 1.6 - 0.8, vol: 0.4 + Math.random() * 0.6 }), Math.random() * 6000); });
+const slider = (box, o, k, a, b, name, cb) => { const l = document.createElement('label'), i = Object.assign(document.createElement('input'), { type: 'range', min: a, max: b, step: 0.01, value: o[k] }), v = document.createElement('output'); v.textContent = (+o[k]).toFixed(2); i.oninput = () => { o[k] = +i.value; v.textContent = o[k].toFixed(2); cb?.(); }; l.append(name, i, v); $(box).append(l); };
+mix.ambience = mix.ambience ?? 0.8; const M = () => audio.setVolume(mix); for (const [k, n] of [['master', 'Genel'], ['music', 'Müzik'], ['sfx', 'Efekt'], ['ambience', 'Çevre']]) slider('mix', mix, k, 0, 1, n, M);
+for (const [k, n, a, b] of [['night', 'Gece', 0, 1], ['activity', 'Hareket', 0, 1], ['wind', 'Rüzgâr', 0, 1], ['storm', 'Fırtına', 0, 1], ['rain', 'Yağmur', 0, 1], ['zoom', 'Yakınlık', 0, 1], ['tide', 'Gelgit', -1, 1], ['shipNear', 'Gemi yakın', 0, 1], ['level', 'Seviye', 1, 10]]) slider('env', env, k, a, b, n);
+for (const [k, n, a, b] of [['pan', 'Konum', -1, 1], ['vol', 'Düzey', 0, 1.5], ['rate', 'Hız', 0.5, 2]]) slider('fx', fx, k, a, b, n);
+$('start').onclick = () => audio.unlock(); $('mute').onclick = () => { $('mute').textContent = audio.toggleMute() ? 'Sesi geri ver' : 'Sustur'; }; let held = false; $('hold').onclick = () => { held = !held; held ? audio.suspend() : audio.resume(); $('hold').textContent = held ? 'Sürdür' : 'Beklet'; };
+// Gösterge: dalga biçimi + anlık tepe
+let an = null, data = null; const g = $('scope').getContext('2d'); let last = performance.now(), hold = 0;
+setInterval(() => {
+  const now = performance.now(), dt = (now - last) / 1000; last = now; audio.update(dt, env); const s = audio.stats; if (!s) return;
+  if (!an) { const e = audio._engine(); an = e.ctx.createAnalyser(); an.fftSize = 2048; e.out.connect(an); data = new Float32Array(2048); }
+  an.getFloatTimeDomainData(data); g.fillStyle = '#14212A'; g.fillRect(0, 0, 576, 180); g.strokeStyle = '#F4B619'; g.lineWidth = 2; g.beginPath(); let m = 0; for (let i = 0; i < 576; i++) { const v = data[i * 2]; m = Math.max(m, Math.abs(v)); g.lineTo(i, 90 - v * 88); } g.stroke(); hold = Math.max(m, hold * 0.96);
+  $('info').textContent = `Çalan parça: ${audio.song || 'ara'}\nTepe: ${(20 * Math.log10(hold + 1e-6)).toFixed(1)} dBFS\nSes sayısı: efekt ${s.sfx}, müzik ${s.music}${s.left > 0 ? `\nHazırlanan ses: ${s.left}` : ''}`;
+}, 33);
+window.READY = true;
+</script></html>

@@ -1,0 +1,9 @@
+<!DOCTYPE html><meta charset="utf-8"><title>kit</title><script type="importmap">{"imports":{"three":"../vendor/three.module.js"}}</script>
+<script type="module">
+import { stage } from './stage.js'; import { Builder } from '../src/kit.js';
+const s = stage({ size: 20 }), b = new Builder();
+b.paint('#F0781E', { r: .4 }).slab(6, 4, 6, 0, 0, 0, .3); b.paint('#8C959A', { r: .35, m: .8 }).cyl(1.5, 1, 6, 8, 0, 0, 20);
+b.paint('#F4F3EE').truss([-12, 8, 0], [12, 8, 0], 2, 2, 8, .25); b.windows(5, 3, 4, 3, 0, 2, 3.03); b.paint('#F2B417').rail([[-4, 4, 3], [4, 4, 3], [4, 4, -3]]); b.beam([-8, 0, 0], [-8, 8, 0], .6);
+b.paint('#17365C').loft([0, 1, 2, 3].map(i => [[-14, 0, i], [-14 + i * .3, 2, i], [-13, 4, i]]), {});
+s.scene.add(b.mesh()); s.done();
+</script>

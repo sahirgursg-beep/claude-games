@@ -1,0 +1,28 @@
+<!DOCTYPE html><meta charset="utf-8"><title>land</title><script type="importmap">{"imports":{"three":"../vendor/three.module.js"}}</script>
+<script type="module">
+// Kara önizlemesi. ?lvl=1..10 &br=0..5 &bk=0..1 &p=all|0|0,1:.4 &az &el &D (m) &tx &tz &n=1 gece &fog=0 &water=0
+import * as THREE from 'three'; import { stage } from './stage.js'; import { U } from '../src/kit.js'; import { createLand } from '../src/land.js';
+const q = new URLSearchParams(location.search); if (!q.has('ty')) { q.set('ty', '10'); } if (!q.has('fov')) q.set('fov', '28');
+const D = +(q.get('D') || 900), size = 500; q.set('d', D / size); history.replaceState(0, '', '?' + q);
+const s = stage({ size, showGround: false }), f = s.f, night = f('n', 0);
+s.cam.near = Math.max(1, D * .02); s.cam.far = 12000; s.cam.updateProjectionMatrix();
+if (f('fog', 1)) s.scene.fog = new THREE.FogExp2(night ? '#101c2b' : '#c9dfe2', .00016);
+const t0 = performance.now(), land = createLand(s.scene), t1 = performance.now();
+const lvl = f('lvl', 1); if (f('anim', 0)) { land.setCity(lvl - 1, false); land.setCity(lvl, true); for (let i = 0; i < f('anim', 0) * 20; i++) land.update(.05, i * .05, { night: 0, wind: .4 }); } else land.setCity(lvl, false); // anim=saniye: yükselme anı
+if (q.has('detail')) land.setDetail(f('detail', 2));
+const ps = q.get('p') || '0'; if (ps === 'all') for (let i = 1; i < 5; i++) land.setParcel(i, 1); else for (const a of ps.split(',')) { const [i, k] = a.split(':'); land.setParcel(+i, k === undefined ? 1 : +k); }
+land.setBridge(f('br', 0), f('bk', 1));
+if (f('water', 1)) { // önizleme denizi: derinliğe göre saydamlık (asıl denizi env modülü çizer)
+  const N = 512, R = 2600, d = new Uint8Array(N * N * 4); for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const h = land.heightAt((i + .5) / N * 2 * R - R, (j + .5) / N * 2 * R - R), k = Math.exp(Math.min(0, h) / 5), o = (j * N + i) * 4; d[o] = 20 + 60 * k; d[o + 1] = 100 + 110 * k; d[o + 2] = 125 + 70 * k; d[o + 3] = 255 * (1 - .8 * k); }
+  const t = new THREE.DataTexture(d, N, N); t.colorSpace = THREE.SRGBColorSpace; t.magFilter = t.minFilter = THREE.LinearFilter; t.needsUpdate = true;
+  const g = new THREE.PlaneGeometry(24000, 24000), uv = g.attributes.uv; for (let i = 0; i < 4; i++) uv.setXY(i, g.attributes.position.getX(i) / (2 * R) + .5, -g.attributes.position.getY(i) / (2 * R) + .5);
+  const w = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ map: t, color: night ? '#40607a' : '#ffffff', roughness: .2, transparent: true, depthWrite: false })); w.rotation.x = -Math.PI / 2; w.receiveShadow = true; s.scene.add(w); }
+const sh = f('sh', Math.min(650, Math.max(120, D * .55))), T = new THREE.Vector3(f('tx', 0), 0, f('tz', 0)); s.sun.position.set(T.x + 700, 760, T.z + 640); s.sun.target.position.copy(T); s.scene.add(s.sun.target);
+Object.assign(s.sun.shadow.camera, { left: -sh, right: sh, top: sh, bottom: -sh, near: 1, far: 3000 }); s.sun.shadow.normalBias = sh / 900; s.sun.shadow.mapSize.set(2048, 2048); s.sun.shadow.camera.updateProjectionMatrix();
+const env = { night, wind: .4 }; for (let i = 0; i < 3; i++) { U.uTime.value += .05; land.update(.05, U.uTime.value, env); }
+const t2 = performance.now(); s.done(); const info = { ms: Math.round(t1 - t0), set: Math.round(t2 - t1), render: Math.round(performance.now() - t2), calls: s.r.info.render.calls, tris: s.r.info.render.triangles };
+if (f('nosh', 0)) { s.r.shadowMap.autoUpdate = false; s.r.render(s.scene, s.cam); info.callsNoShadow = s.r.info.render.calls; info.trisNoShadow = s.r.info.render.triangles; }
+info.stats = land.stats; info.parts = {}; land.group.traverse((o) => { if (o.geometry) { const g = o.geometry, c = (g.index ? g.index.count : g.attributes.position.count) / 3, dr = Math.min(c, g.drawRange.count / 3); info.parts[o.name || o.type] = Math.round(dr * (o.isInstancedMesh ? o.count : g.isInstancedBufferGeometry ? g.instanceCount : 1)); } });
+if (f('check', 0)) { const bad = land.roads.filter((r) => r.pts.some((p) => p.some((v) => !Number.isFinite(v)))).length; info.check = { roads: land.roads.length, names: [...new Set(land.roads.map((r) => r.name))], badRoads: bad, moorings: land.moorings.length, h: [[0, 0], [0, -215], [-640, -100], [-640, 115], [-640, 330], [-640, -210], [-640, 430], [0, 60], [-480, -200], [300, 300], [0, -260], [0, -900], [0, -1500]].map(([x, z]) => [x, z, +land.heightAt(x, z).toFixed(1)]) }; const t = performance.now(); let a = 0; for (let i = 0; i < 262144; i++) a += land.heightAt((i % 512) * 8 - 2048, (i >> 9) * 8 - 2048); info.check.h262kMs = Math.round(performance.now() - t); info.check.mem = s.r.info.memory; }
+window.INFO = info; window.land = land;
+</script>

@@ -1,0 +1,17 @@
+<!DOCTYPE html><meta charset="utf-8"><title>boxes</title><script type="importmap">{"imports":{"three":"../vendor/three.module.js"}}</script>
+<script type="module">
+// ?v=line (8 armatör x 3 tip) | yard (istif bloğu) | big (binlerce) | atlas · &wet=1
+import * as THREE from 'three';
+import { stage } from './stage.js'; import { createBoxBatch } from '../src/boxes.js'; import { U, rng } from '../src/kit.js'; import { BAY, ROW, TIER, LINES } from '../src/specs.js';
+const q = new URLSearchParams(location.search), v = q.get('v') || 'yard'; U.uWet.value = +(q.get('wet') || 0);
+const s = stage({ size: +(q.get('size') || (v === 'big' ? 160 : v === 'line' ? 30 : 60)) });
+const b = createBoxBatch(9000); s.scene.add(b.mesh); const R = rng(7); let n = 0;
+if (v === 'line') { for (let l = 0; l < 8; l++) for (let t = 0; t < 3; t++) b.set(n++, (l % 4 - 1.5) * 14, 1.3 + (l >> 2) * 2.62 + t * 0, 14 - t * 9 - 0, q.has('flip') ? Math.PI : 0, t, l, .1 + R() * .5); }
+if (v === 'one') { const t = +(q.get('t') || 0), l = +(q.get('l') || 0); b.set(0, 0, 1.3, 0, 0, t, l, .31); b.set(1, 0, 3.92, 0, 0, t, (l + 1) % 8, .77); b.set(2, 0, 1.3, -2.6, 0, 0, (l + 2) % 8, .41); b.set(3, 0, 3.92, -2.6, 0, 1, (l + 3) % 8, .11); b.set(4, 0, 1.3, 2.6, 0, 0, (l + 4) % 8, .55); }
+const yard = (cx, cz, bays, rows, tiers, line = -1) => { for (let i = 0; i < bays; i++) for (let j = 0; j < rows; j++) { const h = Math.max(1, Math.round(tiers * (.55 + R() * .5))); for (let k = 0; k < Math.min(h, tiers); k++) { const r = R(); b.set(n++, cx + (i - (bays - 1) / 2) * BAY, (k + .5) * TIER, cz + (j - (rows - 1) / 2) * ROW, 0, r < .1 ? 1 : r < .15 ? 2 : 0, line >= 0 && R() < .6 ? line : (R() * 8) | 0, R()); } } };
+if (v === 'yard') { yard(0, 0, 4, 7, 5); }
+if (v === 'big') { for (let i = 0; i < 5; i++) for (let j = 0; j < 6; j++) yard((i - 2) * 62, (j - 2.5) * 30, 4, 7, 6, (i + j) % 8); }
+b.commit();
+if (v === 'atlas') { document.body.innerHTML = ''; const im = b.mesh.material; const c = s.r; let t; im.onBeforeCompile({ uniforms: (t = {}), vertexShader: '', fragmentShader: '' }); document.body.append(t.uAtlas.value.image); t.uAtlas.value.image.style.width = '1280px'; window.READY = true; }
+else { const t0 = performance.now(); s.done(); window.INFO = { calls: s.r.info.render.calls, tris: s.r.info.render.triangles, n, ms: Math.round(performance.now() - t0) }; }
+</script>

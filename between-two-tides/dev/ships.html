@@ -1,0 +1,24 @@
+<!DOCTYPE html><meta charset="utf-8"><title>gemiler</title><script type="importmap">{"imports":{"three":"../vendor/three.module.js"}}</script>
+<script type="module">
+// Gemi önizleme. ?cls=ultra&line=2&ad=...&seed=1&kutu=1 (yuvaları renkli kutuyla doldur) &tier=8 &bayrak=GHQ &hepsi=1 (beş sınıf yan yana)
+// &kucuk=tug|pilot|fishing|sail|dredger|hepsi  &su=0 (su düzlemini gizle) &at=1 (aynı sınıftan gemiyi çizip dispose et, sonra asıl gemiyi çiz) &say=1 (üçgen dökümü). Kamera: stage.js (az, el, d, tx, ty, tz, n)
+import * as THREE from 'three'; import { stage } from './stage.js'; import { SHIPS, BOX, LINES, shipSlot } from '../src/specs.js'; import { U } from '../src/kit.js';
+import * as G from '../src/ships.js';
+const q = new URLSearchParams(location.search), f = (k, d) => (q.has(k) ? +q.get(k) : d), cls = q.get('cls') || 'panamax', n = f('n', 0), t0 = performance.now(), bilgi = {};
+const boy = q.get('hepsi') === '1' ? 330 : q.get('kucuk') ? f('boy', 40) : SHIPS[cls].len;
+const s = stage({ size: f('size', boy * .5), showGround: false }); U.uTime.value = f('t', 1.7);
+if (f('su', 1)) { const g = new THREE.Mesh(new THREE.PlaneGeometry(6000, 6000), new THREE.MeshStandardMaterial({ color: '#2F6F7C', roughness: .22, metalness: .1, transparent: true, opacity: .86 })); g.rotation.x = -Math.PI / 2; g.receiveShadow = true; s.scene.add(g); }
+function yukle(gemi, kat) { const L = gemi.lay, N = L.bays * L.rows * kat, m = new THREE.InstancedMesh(new THREE.BoxGeometry(BOX.l, BOX.h, BOX.w), new THREE.MeshStandardMaterial({ roughness: .6 }), N), M = new THREE.Matrix4(), v = {}, c = new THREE.Color(); let i = 0;
+  for (let b = 0; b < L.bays; b++) for (let r = 0; r < L.rows; r++) for (let k = 0; k < kat; k++) { shipSlot(gemi.cls, L, b, r, k, v); M.makeTranslation(v.x, v.y, v.z); m.setMatrixAt(i, M); m.setColorAt(i++, c.set(LINES[(b * 7 + r * 3 + k * 5) % 8].hex)); } m.castShadow = m.receiveShadow = true; gemi.group.add(m); }
+const env = { night: n, wind: f('wind', .5) }; let ornek = null;
+if (q.get('kucuk')) {
+  const k = q.get('kucuk'), yap = { tug: () => G.createTug(q.get('renk') || undefined), pilot: () => G.createPilotBoat(), fishing: (i) => G.createFishingBoat(i), sail: (i) => G.createSailboat(i), dredger: () => G.createDredger() };
+  const liste = k === 'hepsi' ? ['tug', 'pilot', 'fishing', 'fishing', 'fishing', 'sail', 'sail'] : Array(f('adet', 1)).fill(k); let x = 0;
+  liste.forEach((a, i) => { const g = yap[a](f('seed', 1) + i); if (g.setSpray) g.setSpray(f('sprey', 1)); g.update(.016, 1.7, env); g.group.position.x = f('ara', 0) ? i * f('ara', 0) : x; x += g.len + 6; s.scene.add(g.group); ornek = g; });
+} else if (q.get('hepsi') === '1') { let z = 0; Object.keys(SHIPS).forEach((c, i) => { const g = G.createShip(c, (i + f('line', 0)) % 8, 'Deneme ' + c, i + 1); z += g.beam / 2; g.group.position.z = -z; z += g.beam / 2 + 14; if (f('kutu', 1)) yukle(g, g.lay.tiers); g.update(.016, 1.7, env); s.scene.add(g.group); }); }
+else { const g = G.createShip(cls, f('line', 0), q.get('ad') || 'Şirin Işık', f('seed', 1)); g.setFlags([...(q.get('bayrak') || '')]); if (f('kutu', 0)) yukle(g, Math.min(g.lay.tiers, f('tier', g.lay.tiers))); g.update(.016, 1.7, env); g.group.rotation.y = f('ry', 0) * Math.PI / 180; s.scene.add(g.group); ornek = g; }
+if (f('at', 0)) { const g = G.createShip(cls, f('line', 0), 'Atılacak', 9); g.setFlags(['Q']); g.group.position.z = -60; s.scene.add(g.group); s.r.render(s.scene, s.cam); const once = s.r.info.memory.geometries; g.dispose(); s.r.render(s.scene, s.cam); bilgi.bellek = [once, s.r.info.memory.geometries, s.r.info.memory.textures].join('>'); }
+if (ornek) ornek.group.children.forEach((m, i) => { if (m.visible && m.geometry) bilgi[i] = (m.geometry.index ? m.geometry.index.count : m.geometry.attributes.position.count) / 3 * (m.isInstancedMesh ? m.count : 1); });
+if (f('say', 0)) for (const c of Object.keys(SHIPS)) { const a = performance.now(), g = G.createShip(c, 0, 'x', 1); bilgi[c] = [g.group.children[0].geometry.index.count / 3, g.group.children[0].geometry.attributes.position.count, Math.round(performance.now() - a) + 'ms'].join('/'); }
+bilgi.sure = Math.round(performance.now() - t0); s.done(); window.INFO = { ...bilgi, cagri: s.r.info.render.calls };
+</script>

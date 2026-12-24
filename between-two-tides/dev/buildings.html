@@ -1,0 +1,28 @@
+<!DOCTYPE html><meta charset="utf-8"><link rel="icon" href="data:,"><title>buildings</title><script type="importmap">{"imports":{"three":"../vendor/three.module.js"}}</script>
+<!-- Yapı önizleme.
+  ?kind=office&level=3&n=0        tek yapı (kind: BUILDING_KINDS ya da zblock | zreefer | zhazmat; kutu=1 → yuvalara deneme kutusu)
+  ?mode=levels&kind=office        aynı yapı, 5 seviye yan yana
+  ?mode=all&level=5               bütün yapılar aynı seviyede
+  ?mode=atlas                     tabela atlası; sis=1|2 (sis denemesi), wet=0..1
+  ?mode=stats                     üçgen ve çizim çağrısı tablosu (konsol/başlık)
+  t=saniye wind=0..1 s=ölçek (kadraj), stage.js parametreleri: az el d tx ty tz fov w h -->
+<script type="module">
+import * as THREE from 'three'; import { stage } from './stage.js'; import { U } from '../src/kit.js'; import { BOX, BLOCKS, blockSlot, FOOT, LINES } from '../src/specs.js';
+import * as M from '../src/buildings.js';
+const q = new URLSearchParams(location.search), kind = q.get('kind') || 'office', level = +(q.get('level') || 3), mode = q.get('mode'), t = +(q.get('t') || 3.2), env = { night: +(q.get('n') || 0), wind: +(q.get('wind') || .6) };
+U.uTime.value = t; const t0 = performance.now(), ms = {};
+const yap = (k, l) => { const a = performance.now(), o = k[0] === 'z' ? M.createBlockGround(k.slice(1), l) : M.createBuilding(k, l); ms[k + l] = Math.round(performance.now() - a); o.update(.016, t, env); return o; };
+const liste = [], Z = ['zblock', 'zreefer', 'zhazmat'].filter(() => M.createBlockGround), hepsi = [...M.BUILDING_KINDS, ...Z];
+if (mode === 'levels') { const w = kind === 'gate' ? 80 : (kind[0] === 'z' ? BLOCKS[kind.slice(1)].w : (FOOT[kind] || [3])[0]) * 14 + (+(q.get('ara') || 5)); for (let l = 1; l <= 5; l++) { const o = yap(kind, l); const a = +(q.get('az') || 35) * Math.PI / 180, k = (l - 3) * w * 1.12; o.group.position.set(k * Math.cos(a), 0, -k * Math.sin(a)); liste.push(o); } }
+else if (mode === 'all') { const yer = { office: [-75, -50], tower: [-45, -50], lighthouse: [-22, -50], wind: [0, -50], mast: [18, -50], park: [36, -50], garage: [64, -50], workshop: [98, -50], customs: [-75, -8], cfs: [-32, -8], gate: [34, -6], railterm: [92, -6], zblock: [-64, 34], zreefer: [-6, 34], zhazmat: [36, 34] }; for (const k of hepsi) if (yer[k]) { const o = yap(k, level); o.group.position.set(yer[k][0], 0, yer[k][1]); liste.push(o); } }
+else if (mode !== 'stats') liste.push(yap(kind, level));
+const kut = new THREE.Box3(); liste.forEach((o) => { o.group.updateMatrixWorld(true); o.group.traverse((x) => { if (x.isMesh && x.castShadow) kut.union(new THREE.Box3().setFromObject(x)); }); }); const bo = kut.isEmpty() ? new THREE.Vector3(1, 1, 1) : kut.getSize(new THREE.Vector3());
+if (!q.has('ty')) { q.set('ty', (bo.y * .44).toFixed(2)); history.replaceState(0, '', '?' + q); } if (!q.has('tx') && mode !== 'all' && mode !== 'levels') { const o = kut.getCenter(new THREE.Vector3()); void o; }
+const s = stage({ size: +(q.get('s') || (mode === 'levels' ? Math.max(liste[4].group.position.x - liste[0].group.position.x, 1) * .7 * (1.8 / ((+q.get('w') || 1280) / (+q.get('h') || 720))) : 0) || Math.max(bo.x * (mode ? .62 : .8), bo.y * 1.0, bo.z * .8) * .86) }); liste.forEach((o) => s.scene.add(o.group));
+if (q.get('kutu') && kind[0] === 'z') { const b = BLOCKS[kind.slice(1)], p = {}, g = new THREE.BoxGeometry(BOX.l, BOX.h, BOX.w), R = (i) => ((Math.sin(i * 91.7) * 4375.5) % 1 + 1) % 1; for (let i = 0; i < b.bays; i++) for (let r = 0; r < b.rows; r++) for (let k = 0; k < b.tiers[level - 1]; k++) { if (R(i * 7 + r * 3 + k * 0) * b.tiers[level - 1] < k) continue; blockSlot(kind.slice(1), i, r, k, p); const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ color: LINES[(i * 5 + r * 3 + k) % 8].hex, roughness: .6 })); m.position.set(p.x, p.y, p.z); m.castShadow = m.receiveShadow = true; s.scene.add(m); } }
+if (q.get('sis')) s.scene.fog = q.get('sis') === '2' ? new THREE.FogExp2('#c9d3d6', .006) : new THREE.Fog('#c9d3d6', 40, 260);
+U.uWet.value = +(q.get('wet') || 0); s.done();
+if (mode === 'stats') { const say = (o) => { let n = 0; o.group.traverse((x) => { if (x.isMesh) n++; }); return n; }; console.warn(hepsi.map((k) => k.padEnd(11) + [1, 2, 3, 4, 5].map((l) => { const o = yap(k, l); return `${o.triangles}(${say(o)})`.padStart(10); }).join('') + '   ms ' + [1, 2, 3, 4, 5].map((l) => ms[k + l]).join('/')).join('\n')); }
+if (mode === 'atlas') { for (const k of hepsi) for (let l = 1; l <= 5; l++) yap(k, l); const a = M.signAtlas(); document.body.innerHTML = ''; document.body.style.background = '#789'; document.body.append(a.canvas); a.canvas.style.width = '100%'; console.warn('atlas doluluk', a.used); }
+Object.assign(window.INFO, { boy: [bo.x, bo.y, bo.z].map((v) => +v.toFixed(1)).join('x'), min: kut.min.toArray().map((v) => +v.toFixed(1)).join(','), max: kut.max.toArray().map((v) => +v.toFixed(1)).join(','), ucgen: liste.map((o) => o.triangles).join(','), ms: Math.round(performance.now() - t0) });
+</script>
