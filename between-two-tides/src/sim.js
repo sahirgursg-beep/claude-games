@@ -39,10 +39,10 @@ export class Sim {
       lines: LINES.map(() => ({ on: false, loy: 40, next: 0, calls: 0, boxes: 0 })),
       weather: { kind: 'clear', next: 300, t: 0, wind: .18, rain: 0, fog: 0, storm: 0, warn: 0 }, secured: false,
       stat: { boxes: 0, berthed: 0, early: 0, late: 0, manual: 0, streak: 0, storms: 0, earned: 0, trainsOut: 0, cfs: 0, ships: 0, cls: {} },
-      goal: 0, hist: [], gateT: 0, trainT: 20, tut: 0,
+      goal: 0, hist: [], gateT: 0, trainT: 20, tut: 0, fill: null,
     });
     this.addBuild('office', -8, 7, 0, true); this.addBuild('block', -2, 0, 0, true); this.addBuild('garage', 3, 0, 0, true);
-    this.addCrane(14, true); this.lines[0].on = true; this.lines[0].next = 3;
+    this.addCrane(14, true); this.lines[0].on = true; this.lines[0].next = 1;
     this.rebuild();
   }
 
@@ -176,7 +176,7 @@ export class Sim {
     if (kind === 'rail') return this.rail >= 5 ? null : { cost: R.RAIL_LV.cost[this.rail], lv: R.RAIL_LV.lv[this.rail], to: this.rail + 1 };
     if (kind === 'dredge') return this.dredge >= 4 ? null : { ...R.DREDGE[this.dredge + 1], to: this.dredge + 1 };
     if (kind === 'bridge') return this.bridge >= 5 || this.bridgeK > 0 ? null : { ...R.BRIDGE_ST[this.bridge + 1], to: this.bridge + 1 };
-    if (kind === 'parcel') { const i = this.parcels.indexOf(false); return i < 0 ? null : { ...R.PARCEL[i], to: i }; }
+    if (kind === 'parcel') { const i = this.parcels.indexOf(false); return i < 0 || this.fill ? null : { ...R.PARCEL[i], to: i }; }
   }
   buyFacility(kind) {
     const f = this.facility(kind); if (!f) return R.L('Tamamlandı', 'Completed');
@@ -185,7 +185,7 @@ export class Sim {
     this.money -= f.cost;
     if (kind === 'gate') this.gate++; if (kind === 'rail') { this.rail++; this.trainT = Math.min(this.trainT, 6); } if (kind === 'dredge') this.dredge++;
     if (kind === 'bridge') { this.bridge++; this.bridgeK = 24; }
-    if (kind === 'parcel') { this.parcels[f.to] = true; this.rebuild(); this.assign(); }
+    if (kind === 'parcel') this.fill = { i: f.to, k: 0 };
     this.emit('facility', { kind, to: f.to }); return null;
   }
   signReady(k) { const c = R.CONTRACTS[k]; if (this.level < c.lv) return R.L(`Liman seviyesi ${c.lv} gerekli`, `Needs port level ${c.lv}`); if (c.need && !this.count(c.need)) return R.L(`Önce kur: ${R.BUILD[c.need].tr}`, `Build first: ${R.BUILD[c.need].en}`); return null; }
@@ -204,11 +204,11 @@ export class Sim {
     const cls = urgent ? pool[0] : pool[Math.min(pool.length - 1, this.rnd() < .62 ? pool.length - 1 : this.ri(0, pool.length - 1))];
     const lay = LAY[cls], s = {
       id: this.nextId++, cls, line, name: R.NAMES[this.ri(0, R.NAMES.length - 1)], from: con.port[this.ri(0, con.port.length - 1)], st: 'arrive', urgent: !!urgent,
-      x: this.stat.berthed || this.ships.length ? 1500 : 640, z: (this.stat.berthed || this.ships.length ? 560 : 400) + this.rnd() * 60, ry: Math.PI, v: 0, tt: 0, cols: [], un: [], ld: [], unLeft: 0, ldLeft: 0, ldAll: 0, unAll: 0, ldRoad: 0, earned: 0, t: 0, prio: false, bx: 0, flags: 'Q',
+      x: this.stat.berthed || this.ships.length ? 1500 : 400, z: (this.stat.berthed || this.ships.length ? 560 : 300) + this.rnd() * 60, ry: Math.PI, v: 0, tt: 0, cols: [], un: [], ld: [], unLeft: 0, ldLeft: 0, ldAll: 0, unAll: 0, ldRoad: 0, earned: 0, t: 0, prio: false, bx: 0, flags: 'Q',
       due: 0, port: this.anchorSpot(cls),
     };
     if (!s.port) return null;
-    this.fillCargo(s, con); s.due = Math.round((60 + (s.unAll + s.ldAll) * 7.4 / R.TURN[cls]) * (con.rush || 1) * (urgent ? .7 : 1)); this.ships.push(s); L.calls++; this.emit('ship', s); return s;
+    this.fillCargo(s, con); s.due = Math.round((60 + (s.unAll + s.ldAll) * 8.2 / R.TURN[cls]) * (con.rush || 1) * (urgent ? .7 : 1)); this.ships.push(s); L.calls++; this.emit('ship', s); return s;
   }
   anchorSpot(cls) {
     const used = this.ships.filter((s) => s.st === 'arrive' || s.st === 'anchor').map((s) => s.port);
@@ -340,6 +340,9 @@ export class Sim {
     const inQ = (x) => x >= qa + 10 && x <= qb - 10;
     const un = list.some((q) => s.un[q[0]] > 0 && inQ(q[1]) && free(q[1])); if (c.bay >= 0 && (s.un[c.bay] > 0 || (!un && s.ld[c.bay] > 0))) return c.bay;
     let acc = 0, best = -1, bs = 1e9; for (const [b, x, w] of list) { const mid = (acc + w / 2) / tot; acc += w; if (!inQ(x) || !free(x)) continue; const sc = Math.abs(mid - (i + .5) / n) * 300 + Math.abs(x - c.x) * .6 + (un && !s.un[b] ? 1e5 : 0); if (sc < bs) { bs = sc; best = b; } }
+    if (best < 0 && !list.some((q) => s.un[q[0]] > 0) && s.ldLeft > 4) { // yanaşamadığı bay'in yükünden erişebildiği boş bay'e pay al
+      const d = list.reduce((a, q) => (s.ld[q[0]] > s.ld[a] ? q[0] : a), list[0][0]); if (s.ld[d] >= 3) { const room = (b) => { let n = -s.ld[b]; for (let r = 0; r < lay.rows; r++) n += lay.tiers - s.cols[b * lay.rows + r].length; return n; }; let bb = -1, bd = 1e9; for (let b = 0; b < lay.bays; b++) { const x = this.bayX(s, b); if (b === d || !inQ(x) || !free(x) || room(b) < 2) continue; const q = Math.abs(x - c.x); if (q < bd) { bd = q; bb = b; } } if (bb >= 0) { const m = Math.min(room(bb), Math.floor(s.ld[d] / 2)); s.ld[d] -= m; s.ld[bb] += m; return bb; } }
+    }
     return best;
   }
   pickSlot(s, b, load) { // indirme: en yüksek kolon; yükleme: en alçak
@@ -436,7 +439,7 @@ export class Sim {
     t.p = r; t.i = 0; if (t.dq) t.dq = 0; t.d = 0; t.cb = cb; t.go = true;
   }
   stepTruck(t, dt) {
-    if (t.nudge) { const c = t.nudge; if (t.at === c && !c.manual && Math.abs(t.x - c.x) > .5 && Math.abs(t.x - c.goal) < 90) { const d = c.goal - t.x; t.x += Math.sign(d) * Math.min(Math.abs(d), 9 * dt); t.v = 3; } else if (t.at === c && c.manual && Math.abs(t.x - c.x) > .5) { const d = c.x - t.x; t.x += Math.sign(d) * Math.min(Math.abs(d), 7 * dt); } if (!t.at) t.nudge = null; }
+    if (t.nudge) { const c = t.nudge; if (t.at === c && !c.manual && Math.abs(t.x - c.x) > .5 && Math.abs(t.x - c.goal) <= 57) { const d = c.goal - t.x; t.x += Math.sign(d) * Math.min(Math.abs(d), 9 * dt); t.v = 3; } else if (t.at === c && c.manual && Math.abs(t.x - c.x) > .5) { const d = c.x - t.x; t.x += Math.sign(d) * Math.min(Math.abs(d), 7 * dt); } if (!t.at) t.nudge = null; }
     if (!t.go) { t.v = 0; return; }
     // öndeki araca mesafe
     const hx = Math.cos(t.ry), hz = -Math.sin(t.ry); let lim = t.vm, blk = null;
@@ -471,11 +474,11 @@ export class Sim {
   dispatchable(s) { return true; }
   dispatch() {
     const idle = this.trucks.filter((t) => t.kind === 'tractor' && !t.job); if (!idle.length) { return; }
-    const jobs = [], lead = this.level >= 6 ? 4 : 3, onLd = (s) => this.trucks.reduce((n, t) => n + (t.job?.kind === 'ld' && t.job.ship === s), 0) + this.cranes.reduce((n, c) => n + (c.ship === s && c.mode === 'ld' && c.box ? 1 : 0), 0);
+    const nc = (s) => Math.max(1, this.cranes.reduce((n, c) => n + (c.ship === s && c.dmg <= 0 ? 1 : 0), 0)); const jobs = [], lead = 5, leadL = 8, onLd = (s) => this.trucks.reduce((n, t) => n + (t.job?.kind === 'ld' && t.job.ship === s), 0) + this.cranes.reduce((n, c) => n + (c.ship === s && c.mode === 'ld' && c.box ? 1 : 0), 0);
     for (const c of this.cranes) { const s = c.ship; if (!s || c.dmg > 0) continue;
       const un = c.bay < 0 ? 0 : s.un[c.bay] + (c.box && c.mode === 'un' ? 1 : 0);
-      if (un > 0) { const p = this.trucks.filter((t) => t.job?.kind === 'un' && t.job.crane === c && !t.box).length; if (p < Math.min(lead, un)) jobs.push({ w: p * 60 - (s.prio ? 50 : 0), x: c.x, z: -20, make: (t) => { t.job = { kind: 'un', crane: c, ship: s }; this.toCrane(t); return true; } }); }
-      if (c.bay >= 0 && un <= 0 ? s.ld[c.bay] > 0 : s.ldLeft > 0 && s.unLeft <= 4 * this.cranes.filter((q) => q.ship === s).length) { const p = this.trucks.filter((t) => t.job?.kind === 'ld' && t.job.crane === c).length; if (onLd(s) < s.ldLeft && p < (un > 0 || c.bay < 0 ? Math.min(2, s.ldLeft) : Math.min(lead + 1, s.ld[c.bay] - (c.box && c.mode === 'ld' ? 1 : 0)))) { const b = this.findBox((q) => q.ship === s.id, c.x, -20); if (b) jobs.push({ w: p * 60 - 15 - (s.prio ? 50 : 0), x: this.centerOf(b).x, z: this.centerOf(b).z, make: (t) => { const q = this.hold(b, (q) => q.ship === s.id); if (!q) return false; t.job = { kind: 'ld', crane: c, ship: s, from: b, want: q }; this.toBlock(t, b, q); return true; } }); } }
+      if (un > 0) { const p = this.trucks.filter((t) => t.job?.kind === 'un' && t.job.crane === c && !t.box).length; if (p < Math.min(lead, Math.max(un, Math.ceil(s.unLeft / nc(s))))) jobs.push({ w: p * 60 - (s.prio ? 50 : 0), x: c.x, z: -20, make: (t) => { t.job = { kind: 'un', crane: c, ship: s }; this.toCrane(t); return true; } }); }
+      if (c.bay >= 0 && un <= 0 ? s.ld[c.bay] > 0 : s.ldLeft > 0 && s.unLeft <= 4 * this.cranes.filter((q) => q.ship === s).length) { const p = this.trucks.filter((t) => t.job?.kind === 'ld' && t.job.crane === c).length; if (onLd(s) < s.ldLeft && p < (un > 0 || c.bay < 0 ? Math.min(2, s.ldLeft) : Math.min(leadL, Math.max(s.ld[c.bay], Math.ceil(s.ldLeft / nc(s)))))) { const b = this.findBox((q) => q.ship === s.id, c.x, -20); if (b) jobs.push({ w: p * 60 - 15 - (s.prio ? 50 : 0), x: this.centerOf(b).x, z: this.centerOf(b).z, make: (t) => { const q = this.hold(b, (q) => q.ship === s.id); if (!q) return false; t.job = { kind: 'ld', crane: c, ship: s, from: b, want: q }; this.toBlock(t, b, q); return true; } }); } }
     }
     for (const tr of this.trains) if (tr.st === 'dock') { const n = tr.w.filter((w) => !w.box && !w.r).length; const p = this.trucks.filter((t) => t.job?.kind === 'rail').length; if (n > 0 && p < 2 + this.rail) { const im = (q) => !q.ship && this.t - q.at > 6, b = this.findBox(im, tr.x + 60, -180); if (b) jobs.push({ w: 45 + p * 40, x: this.centerOf(b).x, z: this.centerOf(b).z, make: (t) => { const q = this.hold(b, im); if (!q) return false; const w = tr.w.find((w) => !w.box && !w.r); w.r = 1; t.job = { kind: 'rail', from: b, want: q, train: tr, w }; this.toBlock(t, b, q); return true; } }); } }
     for (const f of this.builds) if (f.kind === 'cfs' && f.ready <= 0) { const p = this.trucks.filter((t) => t.job?.kind === 'cfs' && t.job.to === f).length; if (p < 2 && f.store + p < R.BUILD.cfs.cap[f.level - 1]) { const o = this.centerOf(f), im = (q) => !q.ship && q.type === 0 && this.t - q.at > 6, b = this.findBox(im, o.x, o.z, ['block']); if (b) jobs.push({ w: 90 + p * 50, x: this.centerOf(b).x, z: this.centerOf(b).z, make: (t) => { const q = this.hold(b, im); if (!q) return false; t.job = { kind: 'cfs', from: b, want: q, to: f }; this.toBlock(t, b, q); return true; } }); } }
@@ -483,8 +486,9 @@ export class Sim {
   }
   toCrane(t) { const c = t.job.crane, ld = !!t.box; t.dest = c; this.layby(t, c.goal, 0, (d) => (ld ? -22 : d > 0 ? -10 : -16), () => { t.at = c; t.nudge = c; c.wait.push(t); }, ld ? 1 : 0); }
   craneHere(t) { // beklerken iş geçerliliğini yitirdiyse yönlendir
-    const c = t.at, j = t.job; if (!j) return; const s = j.ship; const need = j.kind === 'un' ? c.ship === s && (s.un.some((u) => u > 0) || (c.box && c.mode === 'un')) && c.mode !== 'x' : c.ship === s;
-    if (j.kind === 'un' && !t.box && c.ship === s && !(c.bay >= 0 && s.un[c.bay] > 0) && !(c.box && c.mode === 'un') && c.st !== 'toTruck') { this.drop(c, t); t.job = null; return; }
+    const c = t.at, j = t.job; if (!j) return; if (c.tr !== t && Math.abs(t.x - c.goal) > 56) { this.drop(c, t); this.toCrane(t); return; }   // vinç uzağa yürüdü: arkasından git
+    const s = j.ship; const need = j.kind === 'un' ? c.ship === s && (s.un.some((u) => u > 0) || (c.box && c.mode === 'un')) && c.mode !== 'x' : c.ship === s;
+    if (j.kind === 'un' && !t.box && c.ship === s && s.unLeft <= 0 && !(c.box && c.mode === 'un') && c.st !== 'toTruck') { this.drop(c, t); t.job = null; return; }
     if (!need && c.tr !== t) { const o = this.cranes.filter((k) => k.ship === s && (j.kind === 'un' ? k.bay >= 0 && s.un[k.bay] > 0 : k.bay >= 0 && s.ld[k.bay] > 0)).sort((a, b) => a.wait.length - b.wait.length)[0]; if (o) { this.drop(c, t); j.crane = o; this.toCrane(t); } else if (j.kind === 'un') { this.drop(c, t); t.job = null; } else if (s.st !== 'berth') { this.drop(c, t); t.box.ship = 0; t.box.at = this.t; t.job = { kind: 'back' }; this.nextStep(t); } }
     else if (j.kind === 'ld' && c.ship === s && (c.bay < 0 || (!(s.un[c.bay] > 0) && !(s.ld[c.bay] > 0))) && c.tr !== t && !c.box) { const o = this.cranes.find((k) => k !== c && k.ship === s && k.bay >= 0 && s.ld[k.bay] > 0); if (o) { this.drop(c, t); j.crane = o; this.toCrane(t); } }
   }
@@ -566,7 +570,7 @@ export class Sim {
   }
   secure() { if (this.weather.kind === 'warn' || this.weather.kind === 'storm') { this.secured = true; this.emit('secured'); } }
   stormHit() { this.stormBad = 0; if (this.secured) { this.emit('stormSafe'); return; } for (const c of this.cranes) if (this.rnd() < .45 && !this.stormBad) { this.breakCrane(c); } if (!this.stormBad) { const c = this.cranes[this.ri(0, this.cranes.length - 1)]; this.breakCrane(c); } this.secured = true; }
-  breakCrane(c) { this.stormBad++; const v = -Math.round((900 + 700 * c.level) * (1 + this.level * .2)); c.dmg = 55; if (c.manual) c.manual = false; this.pay(v, c.x, 40, -14, 'storm'); this.emit('broken', c); for (const t of [...c.wait]) if (!t.box) { this.drop(c, t); t.job = null; } if (c.box && c.ship) { if (c.mode === 'un') { this.yardDirect(c.box); } else { c.ship.ldLeft--; c.ship.ld[c.bay]--; const col = c.ship.cols[c.bay * LAY[c.ship.cls].rows + (c.slot || 0)]; col._l = 0; } c.box = null; } c.st = 'idle'; c.ship = null; c.bay = -1; c.tr = null; this.assign(); }
+  breakCrane(c) { this.stormBad++; const v = -Math.round(Math.min((900 + 700 * c.level) * (1 + this.level * .2), Math.max(0, this.money) * .4)); c.dmg = 55; if (c.manual) c.manual = false; this.pay(v, c.x, 40, -14, 'storm'); this.emit('broken', c); for (const t of [...c.wait]) if (!t.box) { this.drop(c, t); t.job = null; } if (c.box && c.ship) { if (c.mode === 'un') { this.yardDirect(c.box); } else { c.ship.ldLeft--; c.ship.ld[c.bay]--; const col = c.ship.cols[c.bay * LAY[c.ship.cls].rows + (c.slot || 0)]; col._l = 0; } c.box = null; } c.st = 'idle'; c.ship = null; c.bay = -1; c.tr = null; this.assign(); }
   yardDirect(x) { x.ship ||= 0; x.at = this.t; const b = this.freeBlock(x.type, 0, 0); if (b) { const i = this.pickCol(b, x, this.centerOf(b).x); b.cols[i].push(x); b.n++; this.emit('stack', { b, i }); } }
 
   // ───────── hat takvimi ve garaj
@@ -594,11 +598,21 @@ export class Sim {
     for (const t of this.trucks) { if (t.at === 'gate') { t.tm -= dt; if (t.tm <= 0) { t.at = null; const f = () => { t.exit = [-6, NR - 1]; if (t.box) this.nextStep(t); else { const im = (q) => !q.ship && this.t - q.at > 6, b = this.findBox(im, t.x, t.z); if (b) { const q = this.hold(b, im); t.job = { kind: 'out', from: b, want: q }; this.toBlock(t, b, q); } else this.leaveGate(t); } }; this.drive(t, [[t.gx, GATE.z + 12], [t.gx, NROAD_Z - 5]], f); } } else if (t.at === 'cfs') { t.tm -= dt; if (t.tm <= 0) { t.at = null; t.job.to.store++; t.box = null; t.job = null; } } this.stepTruck(t, dt); }
     if (this.trucks.some((t) => t.dead)) this.trucks = this.trucks.filter((t) => !t.dead);
     this.tk = (this.tk || 0) + dt; if (this.tk > .25) { this.tk = 0; for (const c of this.cranes) for (const t of [...c.wait]) if (t.at === c) this.craneHere(t); for (const t of this.trucks) if (t.kind === 'road' && t.job?.stall) this.nextStep(t); this.stepGarage(); this.dispatch(); }
-    this.ta = (this.ta || 0) + dt; if (this.ta > 4) { this.ta = 0; this.assign(); }
+    this.ta = (this.ta || 0) + dt; if (this.ta > 4) { this.ta = 0; this.assign(); } this.ts_ = (this.ts_ || 0) + dt; if (this.ts_ > 1) { this.sense(this.ts_); this.ts_ = 0; }
     if (this.auto && this.maxLevel('tower') >= 3) this.autoBerth();
+    if (this.fill) { this.fill.k = Math.min(1, this.fill.k + dt / 15); if (this.fill.k >= 1) { const i = this.fill.i; this.fill = null; this.parcels[i] = true; this.rebuild(); this.assign(); this.emit('parcel', i); } }
     if (this.bridgeK > 0) { this.bridgeK = Math.max(0, this.bridgeK - dt); if (!this.bridgeK) this.emit('bridge', this.bridge); }
     this.th = (this.th || 0) + dt; if (this.th > 10) { this.th = 0; this.hist.push([Math.round(this.t), this.stat.boxes, this.money, Math.round(this.stat.earned)]); if (this.hist.length > 720) this.hist = this.hist.filter((_, i) => i % 2); }
     const g = R.GOALS[this.goal]; if (g) { const [a, b] = g.test(this); if (a >= b) { this.goal++; this.money += g.pay; this.emit('goal', g); } }
+  }
+
+  // ───────── danışman: limanı şu an ne yavaşlatıyor? (yumuşatılmış ölçümler)
+  sense(dt) {
+    const v = (this.sn ??= { truck: 0, idle: .5, gate: 0, berth: 0, crane: 0, yard: 0, tide: 0 }), k = Math.min(1, dt / 25), S = this.ships.filter((s) => s.st === 'berth'), W = this.cranes.filter((c) => c.ship && !c.manual), T = this.trucks.filter((t) => t.kind === 'tractor'); const put = (n, x) => { v[n] += (x - v[n]) * k; };
+    put('idle', T.length ? T.filter((t) => !t.job).length / T.length : 0); put('truck', W.length ? W.filter((c) => c.st === 'waitTruck').length / W.length : 0); put('gate', S.some((s) => s.unLeft <= 2 && this.exports.some((e) => e.ship === s.id)) ? 1 : 0);
+    const an = this.ships.filter((s) => s.st === 'anchor' || s.st === 'wait'); put('tide', an.some((s) => !this.canPass(s.cls)) || this.ships.some((s) => s.st === 'depart' && !this.canPass(s.cls)) ? 1 : 0); put('berth', an.filter((s) => s.st === 'anchor' && this.suggest(s) == null).length ? 1 : 0); put('crane', S.length ? Math.min(1, S.reduce((n, s) => n + s.unLeft + s.ldLeft, 0) / (Math.max(1, this.cranes.length) * 22)) : 0);
+    let y = 0; for (const b of ['block', 'reefer', 'hazmat']) { const [n, c] = this.yardUse(b); if (c) y = Math.max(y, n / c); } put('yard', y);
+    const p = this.power(); this.tip = p.need > p.have ? 'power' : v.yard > .86 ? 'yard' : v.truck > .3 && v.idle < .3 ? 'truck' : v.gate > .55 ? 'gate' : v.berth > .5 ? 'berth' : v.tide > .55 ? 'tide' : v.crane > .75 && v.truck < .35 ? 'crane' : null;
   }
 
   // ───────── kayıt: yolda olan kutular en yakın kararlı yere konur
@@ -607,7 +621,7 @@ export class Sim {
     for (const t of this.trucks) if (t.box) pend.push([t.box.type, t.box.line, t.box.seed, t.box.ship || 0]);
     for (const b of this.builds) if (b.box) pend.push([b.box.type, b.box.line, b.box.seed, b.box.ship || 0]);
     for (const c of this.cranes) if (c.box) pend.push([c.box.type, c.box.line, c.box.seed, c.mode === 'ld' && c.ship ? c.ship.id : 0]);
-    const K = ['seed', 't', 'clock', 'money', 'level', 'xp', 'nextId', 'parcels', 'dredge', 'gate', 'rail', 'bridge', 'bridgeK', 'auto', 'exports', 'lines', 'weather', 'secured', 'stat', 'goal', 'hist', 'tut'];
+    const K = ['seed', 't', 'clock', 'money', 'level', 'xp', 'nextId', 'parcels', 'dredge', 'gate', 'rail', 'bridge', 'bridgeK', 'auto', 'exports', 'lines', 'weather', 'secured', 'stat', 'goal', 'hist', 'tut', 'fill'];
     return { v: 1, ...Object.fromEntries(K.map((k) => [k, this[k]])), pend,
       builds: this.builds.map((b) => ({ id: b.id, kind: b.kind, c: b.c, r: b.r, rot: b.rot, level: b.level, store: b.store, cols: b.cols?.map((c) => c.map(enc)) })),
       cranes: this.cranes.map((c) => ({ id: c.id, x: c.x, level: c.level, dmg: c.dmg, moved: c.moved })),
