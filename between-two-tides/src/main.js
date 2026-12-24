@@ -23,7 +23,7 @@ class Game {
     this.view = new View(r, this.cam.cam, this.quality, (k, t) => { document.getElementById('lbar').style.width = k * 100 + '%'; document.getElementById('ltxt').textContent = t; }); await this.view.init(); this.ui = new UI(this); this.cabin = new Cabin(this);
     this.cam.onTap = (e) => this.tap(e); this.cam.onHover = (e) => this.hover(e); this.cam.onDrag = (k, e, m) => this.drag(k, e, m); addEventListener('resize', () => this.resize()); this.resize(); this.keys(); const un = () => { this.audio.unlock(); this.audio.setVolume(this.vol); }; for (const k of ['pointerdown', 'keydown', 'touchend']) addEventListener(k, un, { passive: true }); addEventListener('visibilitychange', () => { if (document.hidden) { this.save(true); this.audio.suspend(); } else this.audio.resume(); }); addEventListener('pagehide', () => this.save());
     const sv = Q.has('new') ? null : get(KEY); if (sv) this.load(sv); else { let d = null; try { d = await (await fetch('showcase.json')).json(); } catch {} this.load(d); this.demo = !!d; this.hasSave = false; } this.titleScreen(); this.sync(); { const hot = window.claude?.hot; try { hot?.snapshot?.(() => { this.save(); return { play: this.mode !== 'title' }; }); hot?.ready?.((d) => { if (d?.play && this.mode === 'title' && this.hasSave) this.start(); }); } catch {} }
-    this.last = performance.now(); this.fps = 60; const loop = (t) => { this.raf = requestAnimationFrame(loop); if (!window.HOLD) this.frame(Math.min(.1, (t - this.last) / 1000)); this.last = t; }; this.raf = requestAnimationFrame(loop); window.READY = true;
+    this.last = performance.now(); this.fps = 60; const loop = (t) => { this.raf = requestAnimationFrame(loop); if (!window.HOLD) { this.raw = Math.min(1, (t - this.last) / 1000); this.frame(Math.min(.1, this.raw)); } this.last = t; }; this.raf = requestAnimationFrame(loop); window.READY = true;
   }
   load(d) { let s; try { s = d ? new Sim(d) : new Sim(); } catch (e) { console.warn('kayıt açılamadı', e); s = new Sim(); this.badSave = true; } this.sim = s; this.view.bind(s); this.wire(s); this.hasSave = !!d; }
   wire(s) {
@@ -92,7 +92,7 @@ class Game {
     const act = s.cranes.filter((c) => c.ship).length / Math.max(3, s.cranes.length); this.audio.update(dt, (this.au = Object.assign(this.au || {}, { night: v.env.night || 0, rain: s.weather.rain, wind: s.weather.wind, storm: s.weather.storm, activity: sp ? act : 0, zoom: Math.max(0, Math.min(1, 1 - (D - 80) / 700)), tide: s.tide, shipNear: s.ships.some((q) => q.st === 'in' || q.st === 'berth') ? 1 : 0, level: s.level })));
     v.env.render(); this.ts = (this.ts || 0) + dt; if (this.ts > 20) { this.ts = 0; this.save(); }
     // hız yetmezse kendiliğinden bir kademe hafiflet
-    if (dt > 0) this.fps += (Math.min(90, 1 / dt) - this.fps) * .03; this.tq = (this.tq || 0) + dt; if (this.pref.q || Q.has('q') || document.hidden) return;
+    const raw = Math.max(dt, this.raw || 0); if (raw > 0) this.fps += (Math.min(90, 1 / raw) - this.fps) * Math.min(.3, Math.max(.03, raw)); this.tq = (this.tq || 0) + raw; if (this.pref.q || Q.has('q') || document.hidden) return;
     const lo = this.quality === 'high' ? 40 : 24; let to = null; if (this.tq > 7 && this.fps < lo && this.quality !== 'low') to = this.quality === 'high' ? 'mid' : 'low'; else if (title && !touch && !this.tried && this.tq > 5 && this.fps > 56 && this.quality === 'mid') { to = 'high'; this.tried = true; }
     if (to) { this.tq = 0; this.quality = v.quality = to; this.fps = 60; v.env.setQuality(to); v.detail(); this.resize(); }
   }
